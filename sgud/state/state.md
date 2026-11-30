@@ -6,11 +6,33 @@
 
 ## 最近一次驗證
 
+- 2026-11-30(策略資料夾之建立、策略檔寫入與讀舊檔失敗不靜默、舊檔口徑無法解讀拒寫、策略夾不得為連結,規則帳本 WS-FW-01 ~ 07;`package.json` 之 `wsemi` 為 `^1.9.88`):全套 `npm test` 全綠 334 案、0 pending(既有 286 案 + `unit-estimKeysWriteFail` 22 案 + `unit-estimKeysRefuse` 26 案);與前一發布版(`wsemi` 1.9.87)之新舊對拍(固定亂數與時鐘,以 `opt.random` 給最佳化亂數,策略檔 63 個、輸出樹 87 項含日誌)正常路徑 0 處不同;單點變異 46 項皆擊殺;本輪改動之 `src/` 與測試工具檔 eslint 0(`test/unit-estimKeys.test.mjs` 有 1 個既有 `no-template-curly-in-string`);`jsdoc` 無 ERROR.未發布、未提交,`version` 未動.
 - 2026-11-26(wsemi 1.9.80 列舉函數第 2 參數遷移,`package.json` 之 `wsemi` 為 `^1.9.80`;規則帳本 WS-FL-01):`src/readStrategies.mjs:85` 改為 `{ levelLimit: 1 }`(第 1 層,行為不變);既有〈僅列第1層, 子資料夾與其內檔案皆不列入〉即層數測試,變異 4 項皆擊殺(見經驗檔);全套 `npm test` 全綠 286 案、0 pending(案數與前一次相同,本輪未新增測試);ESLint 於 `src/readStrategies.mjs` 為 0 error,`test/unit-readStrategies.test.mjs` 有 4 個既有 `quotes` 錯誤(第 228、239、256、264 行,與 `HEAD` 相同,本輪未動);未發布、未提交,`package.json` 之 `version` 未動.
 - 版本基準:2.0.43(`package.json` 版號未動,發布由使用者之流程處理;`w-trade-backtest` 下限現為 `^1.1.44`,已 ≥ 1.1.43).
 - 2026-11-20(跟跑 wsemi 1.9.70 之訊息改字,`package.json` 之 `wsemi` 為 `^1.9.70`):`randomIntsNdpRange` 範圍錯誤訊息改為 `invalid vstart: must be <= vend`(不帶輸入值),`unit-estimComps` 之「向已清空之類別挑選」案之期望依此改字;產品行為不變(空類別仍拋錯);`src/` 與 `test/` 無其他比對 wsemi 訊息之處;全套 `npm test` 全綠 286 案、0 pending.
 - 2026-11-19(條件門檻之格點、交易次數之級距、每根 K 線之秒數與時間口徑、止盈止損候選之檢測、覆寫前比對 `keys`、`unit` 取自回測套件之回傳):全套 `npm test` 全綠 286 案、0 pending(既有 232 案 + `unit-estimKeysGridLevel` 26 案 + `unit-estimKeysTimeBasis` 13 案 + `unit-estimKeysGuard` 14 案 + `unit-estimKeysBaseUnit`〈U1〉1 案);未給新選項之前後對拍(固定亂數與時鐘;確定性函數表 + 求解流程 11 段、策略檔 43 個)與 2.0.43 逐位相同,止盈止損候選給數字字串者只有 `solve.thsTp`／`solve.thsSl` 之記錄由字串變數值(見經驗檔);`node g.mjs` 輸出與 README 相符.
 - 2026-11-18(研究用本金與基礎單位,基準 2.0.39):全套全綠 232 案;與 2.0.39 之對拍 0 處不同.
+
+## 策略資料夾之建立、策略檔寫入與讀舊檔
+
+| 項 | 狀態 | 規則帳本 | 測試 |
+|---|---|---|---|
+| `fdData` 含 NUL 於各進入點拒收 | 已做 | WS-FW-01 | `unit-estimKeysWriteFail`〈WS-FW-01〉 |
+| 建夾失敗即 reject(固定訊息與 code);並行建立照常 | 已做 | WS-FW-02 | 〈WS-FW-02〉 |
+| 寫策略檔失敗即 reject、既有檔不變、不留暫存檔;改名重試 10 次 | 已做 | WS-FW-03 | 〈WS-FW-03〉 |
+| 暫存檔改名寫出,內容同原格式 | 已做 | WS-FW-04 | 〈WS-FW-04、WS-FW-05〉 |
+| `readStrategies` 略過暫存檔 | 已做 | WS-FW-05 | 同上 |
+| 舊策略檔讀不出可比較之內容(含口徑 `settings`／`unit`／`timeBasis`／`intervalSec` 無法解讀)時拒寫(`code` 系統碼／`E_PARSE`／`E_READ`) | 已做 | WS-FW-06、WS-BU-08、WS-TB-04 | `unit-estimKeysRefuse`〈WS-FW-06〉 |
+| 策略夾為指向資料夾之連結時寫入端與讀取端皆拒 | 已做 | WS-FW-07 | 〈WS-FW-07〉 |
+
+已知缺口與待辦:
+
+- 列舉策略資料夾之他套件(非經 `readStrategies` 者)須自行略過 `*.tmp`(只在寫入中或行程被終止後出現).
+- 拒寫即中止整輪求解:既有策略庫若有損毀檔(例如舊版就地覆寫時中斷所留),算到該 `tkid` 之求解會 reject,須人工移除或修復;訊息不帶檔名(固定訊息).
+- 舊檔之身分欄(`tkid`／`name`／`interval`／`keys`)缺漏或型別不合者照舊不比對(WS-KN-02).
+- 目標檔為符號連結者讀取跟隨、改名取代該連結;本機無權建立檔案符號連結,未實測.
+- 策略夾於進入點與建夾檢測之後才換成連結者不再複核.
+- 持檔與掛載點型連結之測試僅 Windows 執行;Linux 未實跑.
 
 ## 研究用本金與基礎單位(`estimKeys` 之 `opt.uIni`、`opt.unit`)
 
@@ -20,13 +42,13 @@
 | `opt.unit` 之檢測、轉型與落地(`settings.unit`;每策略一份副本;落地者取自 `buildBaseUnitNotional` 回傳之 `unit`) | 已做 | WS-BU-02 | 同上 + S2／S8／U1 |
 | 單一策略不設持倉門檻;適應函數與入庫門檻不含本金絕對值 | 已做(程式未改,測試固化) | WS-BU-03、04 | S3 |
 | 檔名不變 | 已做(程式未改,測試固化) | WS-BU-05 | S6 |
-| 動態載入 `buildBaseUnitNotional`(給 `unit` 時才載入) | 已做 | WS-BU-06 | S9(Node ≥ 20.6 或 18.19) |
+| 動態載入 `buildBaseUnitNotional`(給 `unit`、或舊策略檔含 `settings.unit` 時才載入) | 已做 | WS-BU-06 | S9(Node ≥ 20.6 或 18.19)、`unit-estimKeysRefuse`(`oldunit`) |
 | 日誌(給 `unit` 時顯示最大持倉名義) | 已做 | WS-BU-07 | L1 |
 | 新舊口徑混存(同 tkid 覆寫前比對 `settings.unit`) | 已做 | WS-BU-08 | M1 |
 
 已知缺口與待辦:
 
-- `dist/`(UMD)路徑下動態載入 `buildBaseUnitNotional` 之行為未測(`dist/` 由發布流程編譯;編譯後須確認 `opt.unit` 路徑可用).
+- `dist/`(UMD)路徑下動態載入 `buildBaseUnitNotional`:2026-11-30 以暫存鏡像編譯之 UMD 帶 `opt.unit` 實跑成功(單一寫檔);發布版 `dist/` 由發布流程編譯,未另測.
 - S9 以解析鉤子在子行程模擬回測套件缺檔,驗的是「本套件自身不依賴該檔」,不是「與真正之舊版回測套件併用」;`package.json` 未宣告 `engines`,Node 較舊者略過該兩案.回測套件下限已 ≥ 1.1.43 後,該舊版容忍分支(拋 `opt.unit requires w-trade-backtest >= 1.1.40 …`)實際不可達,依主控「未給 `unit` 不載入該檔」之裁定保留,是否改靜態匯入待裁定.
 - 日誌之「最大持倉名義」只取摘要可得之 `uTradeAllMax`;每單名義之範圍不在摘要內,未顯示.
 - 混存警告只在 `useShowLog` 為 `true` 時輸出.

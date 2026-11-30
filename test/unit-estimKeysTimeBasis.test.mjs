@@ -288,7 +288,7 @@ describe('estimKeys之每根K線秒數與時間口徑(opt.intervalSec、opt.time
             }
         })
 
-        it('span與open、span之intervalSec不同、無法解讀者為不同口徑: 本次20%覆寫既有99%並記警告', async function() {
+        it('span與open、span之intervalSec不同者為不同口徑: 本次20%覆寫既有99%並記警告; 既有檔之timeBasis無法解讀者拒寫', async function() {
             for (let [tag, a, b] of [
                 ['def-span', {}, { intervalSec: 14400, timeBasis: 'span' }],
                 ['span-def', { intervalSec: 14400, timeBasis: 'span' }, {}],
@@ -301,14 +301,15 @@ describe('estimKeys之每根K線秒數與時間口徑(opt.intervalSec、opt.time
                 assert.ok(hasWarn(logs[1]), tag)
                 assert.strictEqual(logs[1].find((args) => args[0] === MSG_WARN_TIME).length, 2, `${tag} 警告只帶檔名`)
             }
-            //既有檔之timeBasis無法解讀(手改): 視為不同口徑
-            let { ss, fdData } = await run('garbage', { funRunStrategyCustom: stub('99.00%') })
+            //既有檔之timeBasis無法解讀(手改): 拒寫(WS-FW-06), 舊檔不變
+            let { ss, fdData } = await run('garbage', { funRunStrategyCustom: stub('20.00%') })
             let fp = path.resolve(fdData, ss[0].name)
             let dt = JSON.parse(fs.readFileSync(fp, 'utf8'))
             dt.settings.timeBasis = 'garbage'
-            fs.writeFileSync(fp, JSON.stringify(dt), 'utf8')
-            let r = await run('garbage', { funRunStrategyCustom: stub('20.00%') })
-            assert.strictEqual(rEqOf(r.ss), '20.00%')
+            let content = JSON.stringify(dt)
+            fs.writeFileSync(fp, content, 'utf8')
+            await assert.rejects(run('garbage', { funRunStrategyCustom: stub('99.00%') }), (err) => err.message === 'invalid fdData: must allow reading existing strategy files' && err.code === 'E_PARSE')
+            assert.strictEqual(fs.readFileSync(fp, 'utf8'), content)
         })
 
         it('同一span口徑照舊以等效年化比較', async function() {

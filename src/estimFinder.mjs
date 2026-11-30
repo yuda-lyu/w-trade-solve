@@ -2,6 +2,7 @@ import get from 'lodash-es/get.js'
 import sample from 'lodash-es/sample.js'
 import isestr from 'wsemi/src/isestr.mjs'
 import estimComps from './estimComps.mjs'
+import { chkFdData } from './_fsData.mjs'
 
 
 /**
@@ -9,7 +10,8 @@ import estimComps from './estimComps.mjs'
  *
  * 供批次探索用之進入點，未指定時mode由'long'與'short'隨機取一，comps由18種預設組成隨機取一，故重複呼叫即可隨機探索各種策略
  * 未指定時timeStart預設為'2022-07-01T00:00:00'，timeEnd則依mode給予不同值: 做多為'2025-04-08T00:00:00'(須涵蓋暴跌數據)，做空為'2025-10-06T00:00:00'(須涵蓋暴漲數據)，藉此提高率定難度
- * name、symbol、interval、fdOhlc、fdParam與fdData無效時throw
+ * name、symbol、interval、fdOhlc、fdParam與fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)時throw
+ * fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimFinder.test.mjs Github}
  * @function
@@ -19,7 +21,7 @@ import estimComps from './estimComps.mjs'
  * @param {String} interval 輸入K線週期字串，例如'4hr'
  * @param {String} fdOhlc 輸入儲存K線(ohlc)序列資料夾字串
  * @param {String} fdParam 輸入儲存指標參數序列資料夾字串
- * @param {String} fdData 輸入儲存策略資料夾字串，不存在時自動建立
+ * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject
  * @param {Object} [opt={}] 輸入設定物件，預設{}，全部欄位皆傳遞至estimComps
  * @param {String} [opt.mode=''] 輸入交易方向字串，可選'long'或'short'，未給予時隨機取一，預設''
  * @param {String} [opt.timeStart='2022-07-01T00:00:00'] 輸入回測起始時間字串，預設'2022-07-01T00:00:00'
@@ -51,9 +53,7 @@ let estimFinder = async (ott, name, symbol, interval, fdOhlc, fdParam, fdData, o
     if (!isestr(fdParam)) {
         throw new Error(`invalid fdParam[${fdParam}]`)
     }
-    if (!isestr(fdData)) {
-        throw new Error(`invalid fdData[${fdData}]`)
-    }
+    chkFdData(fdData)
 
     let useMode = get(opt, 'mode', null)
     let useTimeStart = get(opt, 'timeStart', null)

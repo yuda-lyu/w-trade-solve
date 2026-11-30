@@ -6,6 +6,7 @@ import isestr from 'wsemi/src/isestr.mjs'
 import randomIntsNdpRange from 'wsemi/src/randomIntsNdpRange.mjs'
 import sep from 'wsemi/src/sep.mjs'
 import estimPicks from './estimPicks.mjs'
+import { chkFdData } from './_fsData.mjs'
 
 
 /**
@@ -13,7 +14,7 @@ import estimPicks from './estimPicks.mjs'
  *
  * comps為以逗號分隔之3個數字字串，依序代表由一般類(keysNorm)、指數類(keysIndex)與成交量類(keysVolumn)各隨機挑選之key個數，例如'2,1,0'代表挑2個一般類、1個指數類與0個成交量類
  * 各類皆以randomIntsNdpRange不重複隨機取樣，故同一comps每次執行所挑之keys不同
- * comps非3段時throw，其餘檢核與分類邏輯同estimPicks
+ * comps非3段時throw，其餘檢核與分類邏輯同estimPicks(含fdData之檢測，以及fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject)
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimComps.test.mjs Github}
  * @function
@@ -27,7 +28,7 @@ import estimPicks from './estimPicks.mjs'
  * @param {String} timeEnd 輸入回測結束時間字串，格式'YYYY-MM-DDTHH:mm:ss'
  * @param {String} mode 輸入交易方向字串，可選'long'或'short'
  * @param {String} comps 輸入指標組成字串，為逗號分隔之3個數字，例如'2,1,0'
- * @param {String} fdData 輸入儲存策略資料夾字串，不存在時自動建立
+ * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject
  * @param {Object} [opt={}] 輸入設定物件，預設{}，全部欄位皆傳遞至estimPicks
  * @returns {Promise} 回傳Promise，resolve為undefined
  * @example
@@ -67,9 +68,7 @@ let estimComps = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart,
     if (!isestr(comps)) {
         throw new Error(`invalid comps[${comps}]`)
     }
-    if (!isestr(fdData)) {
-        throw new Error(`invalid fdData[${fdData}]`)
-    }
+    chkFdData(fdData)
 
     //cs, 例如comps='2,1,0', 此為挑2種norm, 1種index, 0種volumn
     let cs = sep(comps, ',')

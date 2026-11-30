@@ -354,6 +354,7 @@ describe('estimKeys', function() {
                 tkid: `${tid}:12`,
                 name,
                 interval: '4hr',
+                settings: { uIni: 1000, uTrade: 1, rTakeProfit: 0.03, rStopLoss: 0.02, rFee: 0.0005 }, //舊檔之口徑須可解讀(WS-FW-06)
                 summary: smBetter,
             }), 'utf8')
 

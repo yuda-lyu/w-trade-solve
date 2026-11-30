@@ -11,6 +11,7 @@ import isestr from 'wsemi/src/isestr.mjs'
 import replace from 'wsemi/src/replace.mjs'
 import sep from 'wsemi/src/sep.mjs'
 import cont from './cont.mjs'
+import { chkNotLinkFolder, ptnTmpStrategy } from './_fsData.mjs'
 
 
 //ptnFnHash, genStrategyFileName所產生之雜湊檔名樣式`${mode}_${levelNumTrade}_${hash16}.json`
@@ -20,7 +21,8 @@ let ptnFnHash = /^(long|short)_\d+_[0-9a-f]{16}\.json$/
 /**
  * 讀取儲存策略資料夾內各策略檔資訊
  *
- * 僅列舉fd第1層之檔案，資料夾不列入，fd非資料夾或無任何檔案時回傳空陣列
+ * 僅列舉fd第1層之檔案，資料夾不列入，寫策略檔時之暫存檔(`<雜湊格式之策略檔名>.<pid>-<時間戳>-<隨機碼>.tmp`，寫入中或行程中止所殘留)亦不列入，fd非資料夾或無任何檔案時回傳空陣列
+ * fd本身為指向資料夾之連結(符號連結、junction、掛載點型)時throw(訊息為`invalid fd: must not be a link to a folder`；上層路徑經連結者不受限)
  * 各檔依opt.fromContent決定解析來源:
  *   'filename'為舊式檔名反解: 以主檔名(剔除'.json')依cont.dlmPkgs切段，依序為tid、levelNumTrade與rEquivalentCumuProfitOrLossFinalNormYear，切不出tid者予以略過
  *   'content'為讀取檔內json之tid、tkid、levelNumTrade與summary等欄位(即estimKeys所寫出之策略內容)，非合法json或無tid欄位者予以略過，因需讀檔故較'filename'慢
@@ -75,6 +77,11 @@ let readStrategies = (fd, opt = {}) => {
         fromContent = 'auto'
     }
 
+    //check, fd本身為指向資料夾之連結者以固定訊息throw(寫入端estimKeys同拒), 不回空陣列
+    if (isestr(fd)) {
+        chkNotLinkFolder(fd, 'fd')
+    }
+
     //check
     if (!fsIsFolder(fd)) {
         console.log(`invalid fd[${fd}]`)
@@ -83,7 +90,7 @@ let readStrategies = (fd, opt = {}) => {
 
     //vfps, 僅列舉fd第1層(opt.levelLimit未給會窮舉全部層級, 故須明給1)
     let vfps = fsTreeFolder(fd, { levelLimit: 1 })
-    vfps = filter(vfps, { isFolder: false })
+    vfps = filter(vfps, (v) => v.isFolder === false && !ptnTmpStrategy.test(v.name)) //略過寫策略檔時之暫存檔(寫入中或行程中止所殘留), 其內容可能不完整
     // console.log('vfps', vfps)
 
     //check

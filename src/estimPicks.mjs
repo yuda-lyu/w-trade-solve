@@ -4,6 +4,7 @@ import isestr from 'wsemi/src/isestr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import dataProvide from 'w-data-tdprovide'
 import estimKeys from './estimKeys.mjs'
+import { chkFdData } from './_fsData.mjs'
 
 
 /**
@@ -11,7 +12,8 @@ import estimKeys from './estimKeys.mjs'
  *
  * 先由fdParam列舉全部指標key，並依名稱分為3類: 開頭為'index_'者為keysIndex(指數類)、含'_vbs_'者為keysVolumn(成交量類)、其餘為keysNorm(一般類)
  * 分類後各類可經opt內對應之過濾函數再行篩選，接著呼叫funPickKeys由3類挑出待率定之keys，最後交由estimKeys求解
- * name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效或mode非'long'或'short'或funPickKeys非函數時throw
+ * name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)或mode非'long'或'short'或funPickKeys非函數時throw
+ * fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimPicks.test.mjs Github}
  * @function
@@ -25,7 +27,7 @@ import estimKeys from './estimKeys.mjs'
  * @param {String} timeEnd 輸入回測結束時間字串，格式'YYYY-MM-DDTHH:mm:ss'
  * @param {String} mode 輸入交易方向字串，可選'long'或'short'
  * @param {Function} funPickKeys 輸入挑選keys函數，傳入{keysNorm,keysIndex,keysVolumn}物件，回傳待率定之指標key字串陣列
- * @param {String} fdData 輸入儲存策略資料夾字串，不存在時自動建立
+ * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject
  * @param {Object} [opt={}] 輸入設定物件，預設{}，其餘欄位皆傳遞至estimKeys
  * @param {Function} [opt.funFilterKeysNorm=null] 輸入過濾一般類key之async函數，傳入keysNorm陣列回傳過濾後陣列，預設null
  * @param {Function} [opt.funFilterKeysIndex=null] 輸入過濾指數類key之async函數，傳入keysIndex陣列回傳過濾後陣列，預設null
@@ -72,9 +74,7 @@ let estimPicks = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart,
     if (!isfun(funPickKeys)) {
         throw new Error(`funPickKeys is not a function`)
     }
-    if (!isestr(fdData)) {
-        throw new Error(`invalid fdData[${fdData}]`)
-    }
+    chkFdData(fdData)
 
     let funFilterKeysNorm = get(opt, 'funFilterKeysNorm', null)
     let funFilterKeysIndex = get(opt, 'funFilterKeysIndex', null)

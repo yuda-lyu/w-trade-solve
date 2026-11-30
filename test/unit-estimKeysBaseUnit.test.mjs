@@ -706,18 +706,16 @@ describe('estimKeys之研究用本金與基礎單位', function() {
             }
         })
 
-        it('M1: 既有之unit無法解析(內容無效)時視為口徑不同, 以本次口徑覆寫並警告', async function() {
+        it('M1: 既有之unit無法解析(內容無效)時拒寫(WS-FW-06): reject固定訊息與E_PARSE, 舊檔不變', async function() {
             let fdData = await seed('old-bad', '50.00%', { unit: unitA })
             let one = readOne(fdData)
             let fp = path.resolve(fdData, one.name)
             let data = JSON.parse(fs.readFileSync(fp, 'utf8'))
             data.settings.unit = { rule: { stepSize: -1 } } //手工改成無效之unit
-            fs.writeFileSync(fp, JSON.stringify(data), 'utf8')
-            let warns = await runLog(fdData, '5.00%', { unit: unitA })
-            let after = readOne(fdData)
-            assert.deepStrictEqual(after.data.settings.unit, unitA)
-            assert.strictEqual(after.data.summary.rEquivalentCumuProfitOrLossFinalNormYear, '5.00%')
-            assert.strictEqual(warns.length, 1)
+            let content = JSON.stringify(data)
+            fs.writeFileSync(fp, content, 'utf8')
+            await assert.rejects(runLog(fdData, '99.00%', { unit: unitA }), (err) => err.message === 'invalid fdData: must allow reading existing strategy files' && err.code === 'E_PARSE')
+            assert.strictEqual(fs.readFileSync(fp, 'utf8'), content)
         })
 
         it('M1: 口徑相同(含數字字串與數字之同值、緩衝與單位數取預設、查得時刻與來源不同)者照舊以等效年化比較: 較低不覆寫、較高覆寫, 皆無警告', async function() {
