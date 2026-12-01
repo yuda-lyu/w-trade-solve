@@ -1,12 +1,12 @@
 {
   "name": "w-trade-solve",
-  "version": "2.0.67",
+  "version": "2.0.68",
   "main": "dist/w-trade-solve.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.68",
-    "w-optimization": "^1.0.88",
-    "w-trade-backtest": "^1.1.64",
-    "wsemi": "^1.9.90"
+    "w-data-tdprovide": "^1.0.69",
+    "w-optimization": "^1.0.89",
+    "w-trade-backtest": "^1.1.65",
+    "wsemi": "^1.9.91"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.33"
