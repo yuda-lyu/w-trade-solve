@@ -2,7 +2,7 @@
 
 本檔為套件設計與開發階段之規則帳本(藍圖),為要求程式碼須長成什麼樣,或由規格產出之測試(項目/說明/流程)有哪些,包含軸、單一擁有者、已知限制、破壞性變更紀錄,以及對應是哪些測試檔案或指令等,由agent自行編列、擴充與維護.當前已做到哪些記於`sgud/state/state.md`.過長時依類型拆為`rulebook_<類型>.md`,本檔只留索引.
 
-> 規則編號:本套件於 2.0.39 尚無編號慣例,自「研究用本金與基礎單位」起以 `WS-BU-<兩位數>` 編列(BU = base unit);後續新類型另立前綴:`WS-GL-<兩位數>`(GL = grid & level,條件門檻之格點與交易次數之級距)、`WS-KN-<兩位數>`(KN = key name,鍵名與期別)、`WS-TB-<兩位數>`(TB = time basis,每根 K 線之秒數與時間口徑)、`WS-TP-<兩位數>`(TP = take profit & stop loss,止盈止損候選)、`WS-FL-<兩位數>`(FL = folder level,列舉層數)、`WS-FW-<兩位數>`(FW = file write,策略資料夾之建立與策略檔寫入).路徑為套件根相對路徑;測試以 `npm test`(mocha `--parallel`).
+> 規則編號:本套件於 2.0.39 尚無編號慣例,自「研究用本金與基礎單位」起以 `WS-BU-<兩位數>` 編列(BU = base unit);後續新類型另立前綴:`WS-GL-<兩位數>`(GL = grid & level,條件門檻之格點與交易次數之級距)、`WS-KN-<兩位數>`(KN = key name,鍵名與期別)、`WS-TB-<兩位數>`(TB = time basis,每根 K 線之秒數與時間口徑)、`WS-TP-<兩位數>`(TP = take profit & stop loss,止盈止損候選)、`WS-FL-<兩位數>`(FL = folder level,列舉層數)、`WS-FW-<兩位數>`(FW = file write,策略資料夾之建立與策略檔寫入)、`WS-DT-<兩位數>`(DT = date & time,日期與時間之處理).路徑為套件根相對路徑;測試以 `npm test`(mocha `--parallel`).
 
 ## 索引
 
@@ -16,6 +16,7 @@
 | 止盈止損候選(`estimKeys` 之 `opt.thsTp`、`opt.thsSl` 之檢測;入庫篩選門檻維持無效用預設) | WS-TP-01 ~ WS-TP-02 | 本檔 §6 |
 | 列舉層數(呼叫 wsemi 列舉函數須明給層數;`readStrategies`) | WS-FL-01 | 本檔 §8 |
 | 策略資料夾之建立、策略檔寫入與讀舊檔(寫入失敗不靜默、暫存檔改名、`fdData` 之 NUL、讀取端略過暫存檔、舊檔讀不出拒寫、策略夾不得為連結) | WS-FW-01 ~ WS-FW-07 | 本檔 §9 |
+| 日期與時間之處理(日期函數取自 wsemi、台北「現在」字串、`solve.timeSolved`) | WS-DT-01 ~ WS-DT-03 | 本檔 §10 |
 
 ## 1. 研究用本金與基礎單位(`opt.uIni`、`opt.unit`)
 
@@ -60,7 +61,11 @@
 | `unit-estimKeysRefuse`(新增,26 案;持檔與掛載點型二案僅 Windows) | WS-FW-06 舊檔非 json(截斷、空、亂碼;新解較差或較佳)、非物件、缺或無法解讀之績效欄(`E_PARSE`);可解讀之舊值(空字串、帶空白、指數)照舊比較;口徑不同者照舊覆寫;舊檔口徑無法解讀(`settings` 缺漏或非物件、`summary` 非物件、`unit` 17 種壞值〔本次未給與給 `unit`〕、`timeBasis` 7 種、`span` 之 `intervalSec` 8 種〔本次 open 與 span〕、一項不同而另一項無法解讀)皆拒且舊檔不變;可解讀之同口徑寫法(缺／`null`、`open` 之任意 `intervalSec`、字串寫法)照舊比較、可解讀而不同者覆寫;子行程模擬解析檔取不到時拒寫;注入讀取失敗(`EBUSY`、`EPERM`、`EACCES`、`EIO`、無碼);子行程獨占持有(`EBUSY`)與一般持有(較差不寫、較佳改名 `EPERM`);舊檔不存在照寫;重跑換檔名之重檢;各案舊檔逐位元組不變、不留暫存檔.WS-FW-07 junction(含尾端分隔字元、相對路徑)、掛載點型(含末段 `.` 之寫法)之寫入端與 `readStrategies` 皆拒、指向處不變;3 個上層進入點先於回呼與選項;進入點檢測後才成連結者;上層經連結照常;指向不存在、檔案、非字串、含 NUL 之讀取行為不變 |
 | `test/tools/strategyFs.mjs`、`test/tools/holdFileRun.mjs`(新增,非測試檔) | 上二檔之共用工具(替身核心與 `fs` 注入、固定訊息斷言、子行程持檔);持檔子行程 20 秒自行結束 |
 
-單檔指令:`npx mocha test/unit-estimKeysBaseUnit.test.mjs --no-parallel --timeout 180000`(`unit-estimKeysGridLevel`、`unit-estimKeysTimeBasis`、`unit-estimKeysGuard` 同式);全套:`npm test`.
+| `unit-ott`(新增,6 案) | WS-DT-02:六個主機時區(Asia/Taipei、UTC、America/New_York、Europe/London、Australia/Lord_Howe、Pacific/Apia;子行程以 `env.TZ` 指定並斷言 `getTimezoneOffset()` 已生效)× 九個固定瞬時(四個為各時區之日光節約空窗與整日跳過之台北牆鐘時刻,另跨年、閏日、非閏世紀年 2100 之跨月、日末含毫秒、台北 1979 年夏令時間之 UTC+9),`nowTpeStr`、`nowTpeStrp`(含作為 `map` 回呼而收到引數時)皆為手算之台北時間;每瞬時先取 `nowTpeStrp`,兩函數互不依賴呼叫先後 |
+| `test/tools/nowRunner.mjs`(新增,非測試檔) | `unit-ott` 之子行程:固定「現在」(換 `Date`)後取 `src/ott.mjs` 之 `nowTpeStr`、`nowTpeStrp` |
+| `unit-estimKeys`〈求解時間solve.timeSolved〉(新增 1 案) | WS-DT-03:注入之 `ott()` 回傳固定時刻(2031 年)之非台北時區物件(UTC)時,落地之 `solve.timeSolved` 即其 `YYYY-MM-DDTHH:mm:ss`(不另轉時區、不另取現在) |
+
+單檔指令:`npx mocha test/unit-estimKeysBaseUnit.test.mjs --no-parallel --timeout 180000`(`unit-estimKeysGridLevel`、`unit-estimKeysTimeBasis`、`unit-estimKeysGuard`、`unit-ott` 同式);全套:`npm test`.
 
 ## 3. 條件門檻之格點與交易次數之級距(`opt.thsCond`、`opt.levelNumTradeBounds`)
 
@@ -157,3 +162,19 @@
   - 盤點(寫入):`git grep -n -E "fsWrite|fsCreate|fsDelete|fsClean|fsRename|writeFile|mkdirSync|rmSync|unlink|renameSync|copyFile" -- src`.站點全集(2026-11-30):`src/_fsData.mjs` 之 `fsCreateFolder`(1 處,`chkFsResult`)、`fsWriteTextAtomic`(1 處,`chkFsResult`),其餘命中為匯入列與註解;`src/readStrategies.mjs` 之 `@example` 註解 2 處(文件範例,非執行碼).清空、刪除站點 0;決定寫入目標之路徑 opt 0(寫入目標只有必須參數 `fdData`).`toolg/`(建置腳本,依跨套件標準寫法)與 `g.mjs`(示範腳本,用原生 `fs`,失敗即拋)不在此列.
   - 盤點(讀舊檔與連結):`git grep -n -E "fsReadJson|readStrategyOld|chkRatioOld|chkNotLinkFolder|chkFdData" -- src`.站點全集:覆寫前讀舊檔 1 處(`readStrategyOld`,`checkSavable` 內,2 個呼叫點共用);比較舊績效 1 處(`chkRatioOld`);`readStrategies` 之 `fsReadJson` 2 處為列舉讀取(非覆寫前,讀不出者照舊略過或 `data` 為 `null`);連結檢測:寫入端 `chkFdData`(4 進入點)+ `ensureFdData`、讀取端 `readStrategies` 1 處.
   - 測試:`test/unit-estimKeysWriteFail.test.mjs`(WS-FW-01 ~ 05)、`test/unit-estimKeysRefuse.test.mjs`(WS-FW-06、07;持檔以子行程 `test/tools/holdFileRun.mjs`、掛載點型連結以 `mountvol` 取磁碟區 GUID,二者僅 Windows,他平台略過);共用工具 `test/tools/strategyFs.mjs`.單檔指令:`npx mocha test/unit-estimKeysRefuse.test.mjs --no-parallel --timeout 30000`.
+
+## 10. 日期與時間之處理
+
+需求出處:使用端裁示(日期處理優先用 wsemi 之日期函數,不在各套件自寫曆法運算;`dayjs` 由 wsemi 提供,本套件不宣告).上游規格:`dspec`〈自有套件之共用依賴宣告〉二、〈函數歸屬與數值計算來源〉一.
+
+- **WS-DT-01 日期運算取自 wsemi**:`src/` 不自寫曆法運算(加減日月年、月末、日期有效性、日期區間列舉);需要時用 wsemi 之日期函數.直接 `import dayjs` 者只限 wsemi 無對應之時區轉換與格式化;`package.json` 不宣告 `dayjs`(含外掛).
+  - 盤點:`git grep -n -E "from 'dayjs|new Date|Date\.(now|UTC|parse)|\.format\(|\.add\(|\.subtract\(|\.diff\(|\.startOf|\.endOf|toISOString|getTime\(|getFullYear|getMonth|getDate\(|genClockTZ" -- src`.站點全集(2026-12-04):`src/ott.mjs`——`dayjs` 與 `utc`、`timezone` 外掛之匯入(`ott()`、`ott(input)` 回傳台北時區之 dayjs 物件,屬時區轉換,保留)、`genClockTZ`(WS-DT-02,已套)、JSDoc 範例;`src/estimKeys.mjs` 之 `timeSolved: ott().format(…)`(WS-DT-03,保留).`src/` 無日期之加減、比較、解析與有效性判定(`timeStart`、`timeEnd` 只驗為非空字串後原樣交資料提供端).`git grep -n "dayjs" -- package.json` 須無命中.
+  - 非 `src/`:`test/`、`g.mjs` 與 README 範例以 `Date.UTC` + 毫秒間隔產生示範 K 線時間(合成數據,非曆法運算),不在此規則.
+- **WS-DT-02 台北「現在」字串**:`src/ott.mjs` 之 `nowTpeStr()`(`YYYY-MM-DDTHH:mm:ssZ`)、`nowTpeStrp()`(`YYYYMMDDHHmmss`)用 wsemi `genClockTZ('Asia/Taipei')` 之 `iso8()`、`stamp8()`,結果不隨主機時區.不用 `ott().format()`:dayjs 之 `timezone` 外掛以本機時間之 `Date` 承載台北之牆鐘時刻,該時刻落在主機時區之日光節約空窗或整日被跳過之日時字串偏移.
+  - 盤點:`git grep -n -E "nowTpeStr|genClockTZ" -- src`(定義各 1 處,`src/` 內無呼叫端).
+  - 測試:`unit-ott`.
+- **WS-DT-03 `solve.timeSolved` 取自注入之 `ott`**:`estimKeys` 以呼叫端注入之 `ott()` 之 `format('YYYY-MM-DDTHH:mm:ss')` 記求解時間;時區與「現在」由呼叫端之 `ott` 決定(下游可傳其他時區之 `ott`),本套件不另取台北或主機之現在.故不改用 `genClockTZ`.
+  - 盤點:`git grep -n "timeSolved" -- src`.
+  - 測試:`unit-estimKeys`〈求解時間solve.timeSolved〉.
+- **已知限制(`ott` 之 dayjs `timezone` 外掛)**:主機時區有日光節約空窗或整日跳過之日者(台北、UTC 主機不受影響),台北牆鐘時刻落在其中時,`ott(字串)`、`ott()` 之 `format()` 與瞬時值(`valueOf()`)皆偏移(紐約主機之台北 2025-03-09 02:30 得 03:30、瞬時多 1 小時;Pacific/Apia 主機之 2011-12-30 得 12-31、瞬時多 1 日);以本套件 `src/ott.mjs` 為 `ott` 時 `solve.timeSolved` 亦然.改以 `dayjs.utc(ms).utcOffset(480)` 不能解(同樣經本機時間).`ott.mjs` 與 w-trade-backtest、w-exchange-binance 之同名檔同源,收斂與修正由單一擁有者處理(見 `sgud/feedback/feedback.md`),本套件不單獨改.
+- **破壞性變更**(2026-12-04):`nowTpeStr`、`nowTpeStrp` 於主機時區之空窗改為正確之台北時間;1980 ~ 2099 年之其餘瞬時於六個主機時區與舊版逐字相同(各 55,040 個瞬時對拍).系統時鐘在此範圍外者不保證同舊版(1970 年以前帶毫秒者舊版偏移段含小數、新版為整數;0000 ~ 0099 年兩版皆錯,見回饋);`wsemi` 下限升為 1.9.97.時鐘於模組載入時建立,執行環境無台北時區資料者匯入 `src/ott.mjs` 即拋(舊版為呼叫時才拋;`ott`、`ott(input)` 於該環境本即不可用).

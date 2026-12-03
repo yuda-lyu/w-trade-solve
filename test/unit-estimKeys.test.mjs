@@ -206,6 +206,35 @@ describe('estimKeys', function() {
 
     })
 
+    describe('求解時間solve.timeSolved', function() {
+
+        it('取自注入之ott()當下時間, 不另取主機或台北之現在', async function() {
+            //spec: estimKeys之參數ott「傳入時間字串回傳dayjs時間物件, 未傳入時回傳當下時間(供solve.timeSolved記錄)」, 故呼叫端以ott決定「當下」與其時區
+            let keys = ['btc_4hr_ma_1day']
+            let d = buildFdData(fdTmp, 'timesolved', keys, { n: 20 })
+
+            //ottFix: 未給input時回傳固定時刻(2031年, 非任何實際之現在)之非台北時區物件(UTC, 即台北2031-02-28T23:59:59之15:59:59), 給input者照src/ott.mjs解析;
+            //  時區非台北, 故另轉台北時區或另取現在之實作皆不能得此值
+            let ottFix = (input) => (input === undefined || input === null) ? ott('2031-02-28T23:59:59').utc() : ott(input)
+
+            await estimKeys(ottFix, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, d.fdData, {
+                ...optBase,
+                Np: 4,
+                NContiguous: 2,
+                funRunStrategyCustom: async () => {
+                    return { summary: { numTrade: 10, rWin: '60.00%', uEquityFinal: 1005, rEquivalentCumuProfitOrLossFinalNormYear: '20.00%', rTradeAllMax: '1.00%' } }
+                },
+            })
+
+            let ss = readStrategies(d.fdData, { readContent: true })
+            assert.ok(ss.length > 0, '門檻放寬時須有策略檔寫出')
+            ss.forEach((s) => {
+                assert.strictEqual(s.data.solve.timeSolved, '2031-02-28T15:59:59')
+            })
+        })
+
+    })
+
     describe('自訂評估核心funRunStrategyCustom', function() {
 
         let keys = ['btc_4hr_ma_1day']

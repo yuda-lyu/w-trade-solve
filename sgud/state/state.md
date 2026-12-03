@@ -6,12 +6,25 @@
 
 ## 最近一次驗證
 
+- 2026-12-04(日期處理改用 wsemi,規則帳本 WS-DT-01 ~ 03;`package.json` 之 `wsemi` 為 `^1.9.97`):改前全套 334 案全綠;改後全套 `npm test` 全綠 341 案、0 pending(新增 `unit-ott` 6 案、`unit-estimKeys` 1 案);修前紅:`unit-ott` 於 4 個有空窗之主機時區各 1 案失敗;單點變異 12 項皆擊殺(另改前之 `ott.mjs` 跑現行測試紅 4 案);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出與外部 `require` 清單同前;未發布、未提交,`version` 未動.
 - 2026-11-30(策略資料夾之建立、策略檔寫入與讀舊檔失敗不靜默、舊檔口徑無法解讀拒寫、策略夾不得為連結,規則帳本 WS-FW-01 ~ 07;`package.json` 之 `wsemi` 為 `^1.9.88`):全套 `npm test` 全綠 334 案、0 pending(既有 286 案 + `unit-estimKeysWriteFail` 22 案 + `unit-estimKeysRefuse` 26 案);與前一發布版(`wsemi` 1.9.87)之新舊對拍(固定亂數與時鐘,以 `opt.random` 給最佳化亂數,策略檔 63 個、輸出樹 87 項含日誌)正常路徑 0 處不同;單點變異 46 項皆擊殺;本輪改動之 `src/` 與測試工具檔 eslint 0(`test/unit-estimKeys.test.mjs` 有 1 個既有 `no-template-curly-in-string`);`jsdoc` 無 ERROR.未發布、未提交,`version` 未動.
 - 2026-11-26(wsemi 1.9.80 列舉函數第 2 參數遷移,`package.json` 之 `wsemi` 為 `^1.9.80`;規則帳本 WS-FL-01):`src/readStrategies.mjs:85` 改為 `{ levelLimit: 1 }`(第 1 層,行為不變);既有〈僅列第1層, 子資料夾與其內檔案皆不列入〉即層數測試,變異 4 項皆擊殺(見經驗檔);全套 `npm test` 全綠 286 案、0 pending(案數與前一次相同,本輪未新增測試);ESLint 於 `src/readStrategies.mjs` 為 0 error,`test/unit-readStrategies.test.mjs` 有 4 個既有 `quotes` 錯誤(第 228、239、256、264 行,與 `HEAD` 相同,本輪未動);未發布、未提交,`package.json` 之 `version` 未動.
 - 版本基準:2.0.43(`package.json` 版號未動,發布由使用者之流程處理;`w-trade-backtest` 下限現為 `^1.1.44`,已 ≥ 1.1.43).
 - 2026-11-20(跟跑 wsemi 1.9.70 之訊息改字,`package.json` 之 `wsemi` 為 `^1.9.70`):`randomIntsNdpRange` 範圍錯誤訊息改為 `invalid vstart: must be <= vend`(不帶輸入值),`unit-estimComps` 之「向已清空之類別挑選」案之期望依此改字;產品行為不變(空類別仍拋錯);`src/` 與 `test/` 無其他比對 wsemi 訊息之處;全套 `npm test` 全綠 286 案、0 pending.
 - 2026-11-19(條件門檻之格點、交易次數之級距、每根 K 線之秒數與時間口徑、止盈止損候選之檢測、覆寫前比對 `keys`、`unit` 取自回測套件之回傳):全套 `npm test` 全綠 286 案、0 pending(既有 232 案 + `unit-estimKeysGridLevel` 26 案 + `unit-estimKeysTimeBasis` 13 案 + `unit-estimKeysGuard` 14 案 + `unit-estimKeysBaseUnit`〈U1〉1 案);未給新選項之前後對拍(固定亂數與時鐘;確定性函數表 + 求解流程 11 段、策略檔 43 個)與 2.0.43 逐位相同,止盈止損候選給數字字串者只有 `solve.thsTp`／`solve.thsSl` 之記錄由字串變數值(見經驗檔);`node g.mjs` 輸出與 README 相符.
 - 2026-11-18(研究用本金與基礎單位,基準 2.0.39):全套全綠 232 案;與 2.0.39 之對拍 0 處不同.
+
+## 日期與時間之處理
+
+| 項 | 狀態 | 規則帳本 | 測試 |
+|---|---|---|---|
+| `src/` 無自寫曆法運算;`dayjs` 只用於 `ott.mjs` 之時區轉換,`package.json` 不宣告 | 已做 | WS-DT-01 | 盤點指令(帳本) |
+| `nowTpeStr`、`nowTpeStrp` 用 wsemi `genClockTZ`(不隨主機時區) | 已做 | WS-DT-02 | `unit-ott` |
+| `solve.timeSolved` 取自注入之 `ott()` | 已做(程式未改,測試固化) | WS-DT-03 | `unit-estimKeys`〈求解時間solve.timeSolved〉 |
+
+已知缺口與待辦:
+
+- `ott(字串)`、`ott()`(dayjs `timezone` 外掛)於主機時區之日光節約空窗或整日跳過之日時,字串與瞬時值皆偏移(台北、UTC 主機不受影響),以本套件 `ott` 求解時 `solve.timeSolved` 亦受影響;三套件同源之 `ott.mjs` 收斂與修正由單一擁有者處理(待裁定落點),本套件未改.
 
 ## 策略資料夾之建立、策略檔寫入與讀舊檔
 

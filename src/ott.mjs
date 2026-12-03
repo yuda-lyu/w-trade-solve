@@ -1,6 +1,7 @@
 import ot from 'dayjs'
 import utc from 'dayjs/plugin/utc.js'
 import timezone from 'dayjs/plugin/timezone.js'
+import genClockTZ from 'wsemi/src/genClockTZ.mjs'
 
 
 ot.extend(utc)
@@ -8,6 +9,10 @@ ot.extend(timezone)
 
 
 let TZ = 'Asia/Taipei'
+
+
+//clock, 台北時區之時鐘(wsemi genClockTZ), 時間欄位取自Intl, 不經本機時間解析
+let clock = genClockTZ(TZ)
 
 
 /**
@@ -36,6 +41,8 @@ let ott = (input) => {
 /**
  * 取得當下台北時間字串，格式'YYYY-MM-DDTHH:mm:ssZ'
  *
+ * 以wsemi之genClockTZ取得，不隨執行環境之時區(不用ott().format()：dayjs之timezone外掛以本機時間之Date承載台北之牆鐘時刻，該時刻落在主機時區之日光節約空窗或整日被跳過之日時字串偏移)
+ *
  * @function
  * @returns {String} 回傳當下台北時間字串
  * @example
@@ -44,11 +51,13 @@ let ott = (input) => {
  * // => '2026-08-04T22:08:31+08:00'
  *
  */
-let nowTpeStr = () => ott().format('YYYY-MM-DDTHH:mm:ssZ')
+let nowTpeStr = () => clock.iso8()
 
 
 /**
  * 取得當下台北時間字串，格式'YYYYMMDDHHmmss'
+ *
+ * 以wsemi之genClockTZ取得，不隨執行環境之時區(理由同nowTpeStr)
  *
  * @function
  * @returns {String} 回傳當下台北時間字串
@@ -58,7 +67,7 @@ let nowTpeStr = () => ott().format('YYYY-MM-DDTHH:mm:ssZ')
  * // => '20260804220831'
  *
  */
-let nowTpeStrp = () => ott().format('YYYYMMDDHHmmss')
+let nowTpeStrp = () => clock.stamp8()
 
 
 export default ott

@@ -80,3 +80,11 @@
 - **預設由 1 層變為窮舉**:`readStrategies` 原省略 `fsTreeFolder` 之第 2 參數而取第 1 層,不改則升版後會把子資料夾內之策略檔一併讀回(使 `estimKeys` 等讀回既有策略處多出子層之檔);改為 `{ levelLimit: 1 }`.
 - **既有測試已能分辨,未新增測試**:`unit-readStrategies` 之〈僅列第1層, 子資料夾與其內檔案皆不列入〉(第 1 層放策略 `aa`、子層放 `bb`,各自之雜湊檔名不同)即為層數語意之測試;以鏡像根(`./tmp/` 下複製 `src/` 全部與該測試檔、`unit-setup.mjs`,不建目錄連結)注入 4 種變異驗證其鑑別力:省略第 2 參數、`{}`、`{ levelLimit: 2 }` 各只紅該案,舊寫法數字 `1` 紅 27 案(拋 `invalid opt: must be an object`),對照全綠.省略第 2 參數即升版前之 `HEAD` 寫法,故亦為修前紅.
 - 鏡像根之測試以 `--reporter json --reporter-option output=<檔>` 寫出結果再解析:`readStrategies` 於資料夾無效或無檔案時會 `console.log`,若解析標準輸出會混入非 JSON 文字.
+
+## 日期處理改用 wsemi(2026-12-04,WS-DT-01 ~ 03)
+
+- **`src/` 之日期站點很少**:只有 `ott.mjs` 與 `estimKeys` 之 `solve.timeSolved`(格式化注入之 `ott()`),沒有曆法運算可改寫;改寫對象是 `nowTpeStr`、`nowTpeStrp`.下游可傳其他時區之 `ott`,故 `timeSolved` 不可換成固定台北之時鐘.
+- **台北／UTC 主機上看不到 dayjs `timezone` 外掛之缺陷**:要以主機時區有空窗者(紐約、倫敦、Lord Howe、Apia)且固定瞬時落在其空窗之台北牆鐘時刻才重現;多時區以 node 子行程之 `env.TZ` 指定並斷言 `getTimezoneOffset()`.固定「現在」須同時換 `Date` 之無參數建構(dayjs 用)與 `Date.now`(`genClockTZ` 用).
+- **「取自注入物件」之測試,注入物件須與可能之誤寫法分得出**:注入台北時區之固定物件時,「另轉台北時區再格式化」之寫法照樣通過;改注入非台北(UTC)物件.
+- **固定偏移之時區可冒充 Asia/Taipei**:只測近年瞬時時 `Etc/GMT-8` 全數通過,須加 1979 年夏令時間(UTC+9)之瞬時.
+- **`npm i` 會改 `package-lock.json` 之 `version`**(同步成 `package.json` 現值),非版號異動.
