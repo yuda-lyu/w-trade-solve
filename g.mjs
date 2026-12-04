@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import ott from './src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import wts from './src/WTradeSolve.mjs'
 
 

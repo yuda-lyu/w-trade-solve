@@ -1,7 +1,7 @@
 import assert from 'assert'
 import fs from 'fs'
 import estimFinder from '../src/estimFinder.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 

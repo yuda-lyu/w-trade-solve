@@ -7,7 +7,7 @@ import parseBarTime from 'w-trade-backtest/src/barTime.mjs'
 import dataProvide from 'w-data-tdprovide'
 import estimKeys from '../src/estimKeys.mjs'
 import readStrategies from '../src/readStrategies.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 
@@ -327,7 +327,7 @@ describe('estimKeys之每根K線秒數與時間口徑(opt.intervalSec、opt.time
         it('加速核心收到含時間口徑之settings: 其等效年化與官方回測相同, 存檔前官方重跑之摘要落地', async function() {
             let seen = []
             let byKey = new Map()
-            let fast = async ({ ott, strategy, funGetSeries }) => {
+            let fast = async ({ strategy, funGetSeries }) => {
                 seen.push({ ...strategy.settings })
                 let sk = keys.join(',')
                 let session = byKey.get(sk)
@@ -337,7 +337,7 @@ describe('estimKeys之每根K線秒數與時間口徑(opt.intervalSec、opt.time
                     for (let k of keys) {
                         serieses[k] = await funGetSeries(k)
                     }
-                    session = buildStrategyFastSession(ott, { arrOhlc, mode: strategy.mode, serieses })
+                    session = buildStrategyFastSession({ arrOhlc, mode: strategy.mode, serieses })
                     byKey.set(sk, session)
                 }
                 return { summary: session.evaluate({ conds: strategy.conds, tp: strategy.settings.rTakeProfit, sl: strategy.settings.rStopLoss, settings: strategy.settings }) }
@@ -346,7 +346,7 @@ describe('estimKeys之每根K線秒數與時間口徑(opt.intervalSec、opt.time
             assert.ok(seen.length > 0 && seen.every((st) => st.intervalSec === 14400 && st.timeBasis === 'span'))
             assert.ok(ss.length > 0)
             for (let s of ss) {
-                let rf = await fast({ ott, strategy: s.data, funGetSeries: await dataProvide(d.fdOhlc, d.fdParam).buildGetTimeSeriesByTimeRange(s.data.solve.timeStart, s.data.solve.timeEnd) })
+                let rf = await fast({ strategy: s.data, funGetSeries: await dataProvide(d.fdOhlc, d.fdParam).buildGetTimeSeriesByTimeRange(s.data.solve.timeStart, s.data.solve.timeEnd) })
                 for (let k of ['numTrade', 'rWin', 'btDays', 'rEquivalentCumuProfitOrLossFinalNormYear']) {
                     assert.deepStrictEqual(rf.summary[k], s.data.summary[k], k)
                 }

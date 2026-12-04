@@ -7,7 +7,7 @@ import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
 import genTid from '../src/genTid.mjs'
 import genStrategyFileName from '../src/genStrategyFileName.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 

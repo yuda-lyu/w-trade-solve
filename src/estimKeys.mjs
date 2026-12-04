@@ -190,7 +190,7 @@ let timeKeyOf = (settings) => {
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimKeys.test.mjs Github}
  * @function
- * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件，未傳入時回傳當下時間(供solve.timeSolved記錄)，可用src/ott.mjs
+ * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件，未傳入時回傳當下時間(供solve.timeSolved記錄)，可用w-trade-backtest/src/ott.mjs
  * @param {String} name 輸入幣種名稱字串，例如'btc'，用於組出K線序列key(`${name}_price_${interval}`)與縮寫tid
  * @param {String} symbol 輸入交易對名稱字串，例如'BTCUSDT'，僅儲存至策略內供辨識
  * @param {String} interval 輸入K線週期字串，例如'4hr'
@@ -221,7 +221,7 @@ let timeKeyOf = (settings) => {
  * @returns {Promise} 回傳Promise，resolve為求解結果物件，含bestSolution(最佳解，內有ps設計變數陣列與fitness適應值)、stopMode(觸發停止之機制字串)、stopIteration(停止時之迴圈數)與stopExecutions(停止時之核心分析次數)等欄位
  * @example
  *
- * import ott from './src/ott.mjs'
+ * import ott from 'w-trade-backtest/src/ott.mjs'
  *
  * //keys, 待率定門檻之指標key, 各key於fdParam內須有對應之`${key}.json`
  * let keys = ['price_ohlc_Close_param_ma_1day']

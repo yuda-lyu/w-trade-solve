@@ -14,7 +14,7 @@ import genTid from '../src/genTid.mjs'
 import genStrategyFileName from '../src/genStrategyFileName.mjs'
 import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
 import WTradeSolve from '../src/WTradeSolve.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 

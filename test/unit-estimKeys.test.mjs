@@ -7,7 +7,7 @@ import genTid from '../src/genTid.mjs'
 import genStrategyFileName from '../src/genStrategyFileName.mjs'
 import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
 import calcFitness from '../src/calcFitness.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 
@@ -213,7 +213,7 @@ describe('estimKeys', function() {
             let keys = ['btc_4hr_ma_1day']
             let d = buildFdData(fdTmp, 'timesolved', keys, { n: 20 })
 
-            //ottFix: 未給input時回傳固定時刻(2031年, 非任何實際之現在)之非台北時區物件(UTC, 即台北2031-02-28T23:59:59之15:59:59), 給input者照src/ott.mjs解析;
+            //ottFix: 未給input時回傳固定時刻(2031年, 非任何實際之現在)之非台北時區物件(UTC, 即台北2031-02-28T23:59:59之15:59:59), 給input者照w-trade-backtest/src/ott.mjs解析;
             //  時區非台北, 故另轉台北時區或另取現在之實作皆不能得此值
             let ottFix = (input) => (input === undefined || input === null) ? ott('2031-02-28T23:59:59').utc() : ott(input)
 

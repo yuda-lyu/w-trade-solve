@@ -11,7 +11,7 @@ register('./gridLevelHook.mjs', { parentURL: import.meta.url, data: { mode } })
 
 let out = { mode }
 let { default: estimKeys } = await import('../../src/estimKeys.mjs')
-let { default: ott } = await import('../../src/ott.mjs')
+let { default: ott } = await import('w-trade-backtest/src/ott.mjs')
 let { buildFdData } = await import('../unit-setup.mjs')
 let keys = ['btc_4hr_ma_1day']
 let d = buildFdData(fdTmp, 'run', keys, { n: 30 })

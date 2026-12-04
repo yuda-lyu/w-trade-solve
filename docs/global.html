@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#calcFitness">calcFitness</a></li><li><a href="global.html#calcLevelNumTrade">calcLevelNumTrade</a></li><li><a href="global.html#cont">cont</a></li><li><a href="global.html#estimComps">estimComps</a></li><li><a href="global.html#estimFinder">estimFinder</a></li><li><a href="global.html#estimKeys">estimKeys</a></li><li><a href="global.html#estimPicks">estimPicks</a></li><li><a href="global.html#genSid">genSid</a></li><li><a href="global.html#genStrategyFileName">genStrategyFileName</a></li><li><a href="global.html#genTid">genTid</a></li><li><a href="global.html#nowTpeStr">nowTpeStr</a></li><li><a href="global.html#nowTpeStrp">nowTpeStrp</a></li><li><a href="global.html#ott">ott</a></li><li><a href="global.html#p2r">p2r</a></li><li><a href="global.html#readStrategies">readStrategies</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#calcFitness">calcFitness</a></li><li><a href="global.html#calcLevelNumTrade">calcLevelNumTrade</a></li><li><a href="global.html#cont">cont</a></li><li><a href="global.html#estimComps">estimComps</a></li><li><a href="global.html#estimFinder">estimFinder</a></li><li><a href="global.html#estimKeys">estimKeys</a></li><li><a href="global.html#estimPicks">estimPicks</a></li><li><a href="global.html#genSid">genSid</a></li><li><a href="global.html#genStrategyFileName">genStrategyFileName</a></li><li><a href="global.html#genTid">genTid</a></li><li><a href="global.html#p2r">p2r</a></li><li><a href="global.html#readStrategies">readStrategies</a></li></ul>
     
 </nav>
 
@@ -810,7 +810,7 @@ comps非3段時throw，其餘檢核與分類邏輯同estimPicks(含fdData之檢�
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import ott from './src/ott.mjs'
+    <pre class="prettyprint"><code>import ott from 'w-trade-backtest/src/ott.mjs'
 
 //comps='2,1,0', 挑2種一般類、1種指數類與0種成交量類
 await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2022-07-01T00:00:00', '2025-04-08T00:00:00', 'long', '2,1,0', './data/strategy', {})</code></pre>
@@ -876,7 +876,7 @@ await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2
                 </td>
             
 
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用src/ott.mjs</p></td>
+            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用w-trade-backtest/src/ott.mjs</p></td>
         </tr>
 
     
@@ -1397,7 +1397,7 @@ fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(�
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import ott from './src/ott.mjs'
+    <pre class="prettyprint"><code>import ott from 'w-trade-backtest/src/ott.mjs'
 
 //mode與comps皆隨機, 適合以迴圈重複呼叫批次探索
 await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', './data/strategy', {})</code></pre>
@@ -1463,7 +1463,7 @@ await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '
                 </td>
             
 
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用src/ott.mjs</p></td>
+            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用w-trade-backtest/src/ott.mjs</p></td>
         </tr>
 
     
@@ -2046,7 +2046,7 @@ fdData不存在而無法建立(或既有者不是資料夾)時reject(訊息為<c
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import ott from './src/ott.mjs'
+    <pre class="prettyprint"><code>import ott from 'w-trade-backtest/src/ott.mjs'
 
 //keys, 待率定門檻之指標key, 各key於fdParam內須有對應之`${key}.json`
 let keys = ['price_ohlc_Close_param_ma_1day']
@@ -2163,7 +2163,7 @@ console.log(mTime.stopMode) //策略檔之settings於既有鍵之後另含interv
                 </td>
             
 
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，未傳入時回傳當下時間(供solve.timeSolved記錄)，可用src/ott.mjs</p></td>
+            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，未傳入時回傳當下時間(供solve.timeSolved記錄)，可用w-trade-backtest/src/ott.mjs</p></td>
         </tr>
 
     
@@ -3360,7 +3360,7 @@ fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(�
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import ott from './src/ott.mjs'
+    <pre class="prettyprint"><code>import ott from 'w-trade-backtest/src/ott.mjs'
 
 //funPickKeys, 由一般類挑第1個key為待率定key
 let funPickKeys = ({ keysNorm, keysIndex, keysVolumn }) => {
@@ -3430,7 +3430,7 @@ await estimPicks(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2
                 </td>
             
 
-            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用src/ott.mjs</p></td>
+            <td class="description last"><p>輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用w-trade-backtest/src/ott.mjs</p></td>
         </tr>
 
     
@@ -5016,428 +5016,6 @@ console.log(tid)
 
     
 
-    <h4 class="name" id="nowTpeStr"><span class="type-signature"></span>nowTpeStr<span class="signature">()</span><span class="type-signature"> &rarr; {String}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>取得當下台北時間字串，格式'YYYY-MM-DDTHH:mm:ssZ'</p>
-<p>以wsemi之genClockTZ取得，不隨執行環境之時區(不用ott().format()：dayjs之timezone外掛以本機時間之Date承載台北之牆鐘時刻，該時刻落在主機時區之日光節約空窗或整日被跳過之日時字串偏移)</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ott.mjs.html">ott.mjs</a>, <a href="ott.mjs.html#line54">line 54</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-examples">Example</h5>
-    
-    <pre class="prettyprint"><code>console.log(nowTpeStr())
-// => '2026-08-04T22:08:31+08:00'</code></pre>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳當下台北時間字串</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">String</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
-    <h4 class="name" id="nowTpeStrp"><span class="type-signature"></span>nowTpeStrp<span class="signature">()</span><span class="type-signature"> &rarr; {String}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>取得當下台北時間字串，格式'YYYYMMDDHHmmss'</p>
-<p>以wsemi之genClockTZ取得，不隨執行環境之時區(理由同nowTpeStr)</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ott.mjs.html">ott.mjs</a>, <a href="ott.mjs.html#line70">line 70</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-examples">Example</h5>
-    
-    <pre class="prettyprint"><code>console.log(nowTpeStrp())
-// => '20260804220831'</code></pre>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳當下台北時間字串</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">String</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
-    <h4 class="name" id="ott"><span class="type-signature"></span>ott<span class="signature">(input<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
-
-    
-
-
-
-
-<dl class="details">
-    
-    <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>產生台北時區(Asia/Taipei)之dayjs時間物件</p>
-<p>供estimKeys與w-trade-backtest之runStrategy等函數使用，使各處時間換算基準一致
-未給予input時回傳當下時間，給予input時以台北時區解析該時間</p></li></ul></dd>
-    
-
-    
-    <dt class="tag-source">Source:</dt>
-    <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ott.mjs.html">ott.mjs</a>, <a href="ott.mjs.html#line33">line 33</a>
-    </li></ul></dd>
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-
-    
-</dl>
-
-
-
-
-
-
-
-
-
-
-
-    <h5 class="h5-examples">Example</h5>
-    
-    <pre class="prettyprint"><code>console.log(ott('2020-01-01T00:00:00').format('YYYY-MM-DDTHH:mm:ssZ'))
-// => '2020-01-01T00:00:00+08:00'</code></pre>
-
-
-
-
-    <h5 class="h5-parameters">Parameters:</h5>
-    
-
-<table class="params">
-    <thead>
-    <tr>
-        
-        <th>Name</th>
-        
-
-        <th>Type</th>
-
-        
-        <th>Attributes</th>
-        
-
-        
-        <th>Default</th>
-        
-
-        <th class="last">Description</th>
-    </tr>
-    </thead>
-
-    <tbody>
-    
-
-        <tr>
-            
-                <td class="name"><code>input</code></td>
-            
-
-            <td class="type">
-            
-                
-<span class="param-type">String</span>
-|
-
-<span class="param-type">Number</span>
-|
-
-<span class="param-type">Date</span>
-
-
-
-            
-            </td>
-
-            
-                <td class="attributes">
-                
-                    &lt;optional><br>
-                
-
-                
-
-                
-                </td>
-            
-
-            
-                <td class="default">
-                
-                    <code>null</code>
-                
-                </td>
-            
-
-            <td class="description last"><p>輸入時間字串、時間數值或時間物件，未給予時代表當下時間，預設null</p></td>
-        </tr>
-
-    
-    </tbody>
-</table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<h5 class="h5-returns">Returns:</h5>
-
-        
-<div class="param-desc">
-    <p>回傳台北時區之dayjs時間物件</p>
-</div>
-
-
-
-<dl class="param-type">
-    <dt>
-        Type
-    </dt>
-    <dd>
-        
-<span class="param-type">Object</span>
-
-
-
-    </dd>
-</dl>
-
-    
-
-
-
-        
-            
-
-    
-
     <h4 class="name" id="p2r"><span class="type-signature"></span>p2r<span class="signature">(p)</span><span class="type-signature"> &rarr; {Number}</span></h4>
 
     
@@ -5988,7 +5566,7 @@ console.log(readStrategies(fd))
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 03:17:58 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 12:43:16 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

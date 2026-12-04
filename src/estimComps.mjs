@@ -18,7 +18,7 @@ import { chkFdData } from './_fsData.mjs'
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimComps.test.mjs Github}
  * @function
- * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用src/ott.mjs
+ * @param {Function} ott 輸入時區時間函數，傳入時間字串回傳dayjs時間物件，可用w-trade-backtest/src/ott.mjs
  * @param {String} name 輸入幣種名稱字串，例如'btc'
  * @param {String} symbol 輸入交易對名稱字串，例如'BTCUSDT'
  * @param {String} interval 輸入K線週期字串，例如'4hr'
@@ -33,7 +33,7 @@ import { chkFdData } from './_fsData.mjs'
  * @returns {Promise} 回傳Promise，resolve為undefined
  * @example
  *
- * import ott from './src/ott.mjs'
+ * import ott from 'w-trade-backtest/src/ott.mjs'
  *
  * //comps='2,1,0', 挑2種一般類、1種指數類與0種成交量類
  * await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2022-07-01T00:00:00', '2025-04-08T00:00:00', 'long', '2,1,0', './data/strategy', {})

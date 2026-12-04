@@ -14,7 +14,7 @@ import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
 import genStrategyFileName from '../src/genStrategyFileName.mjs'
 import calcFitness from '../src/calcFitness.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 
@@ -118,7 +118,7 @@ let briefsOf = (logs) => {
 //makeFast, 加速評估核心(以w-trade-backtest之buildStrategyFastSession評估, settings原樣交給evaluate, 故依settings.unit計每單名義)
 let makeFast = () => {
     let byFgs = new WeakMap()
-    return async ({ ott, strategy, funGetSeries }) => {
+    return async ({ strategy, funGetSeries }) => {
         let m = byFgs.get(funGetSeries)
         if (!m) {
             m = new Map()
@@ -133,7 +133,7 @@ let makeFast = () => {
             for (let k of new Set(ks)) {
                 serieses[k] = await funGetSeries(k)
             }
-            session = buildStrategyFastSession(ott, { arrOhlc, mode: strategy.mode, serieses })
+            session = buildStrategyFastSession({ arrOhlc, mode: strategy.mode, serieses })
             m.set(sk, session)
         }
         let summary = session.evaluate({ conds: strategy.conds, tp: strategy.settings.rTakeProfit, sl: strategy.settings.rStopLoss, settings: strategy.settings })

@@ -3,7 +3,7 @@ import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 
 
-//規格來源: src/ott.mjs
+//規格來源: w-trade-backtest/src/ott.mjs(本套件原有之src/ott.mjs已刪, 使用端改用該檔, 本檔即對相依之契約測試)
 //  nowTpeStr()回傳當下台北時間字串'YYYY-MM-DDTHH:mm:ssZ'、nowTpeStrp()回傳'YYYYMMDDHHmmss'; 台北時區固定, 不隨主機時區
 //  主機時區以子行程之env.TZ指定, 並斷言getTimezoneOffset確已生效(Git Bash之TZ=區/城不傳給原生程式, 故不用)
 

@@ -6,6 +6,7 @@
 
 ## 最近一次驗證
 
+- 2026-12-04(刪 `src/ott.mjs` 改引用 `w-trade-backtest/src/ott.mjs`、配合回測套件移除 `ott` 參數,規則帳本 WS-DT-01 ~ 05;`package.json` 之 `w-trade-backtest` `^1.1.71`、`wsemi` `^1.9.99`):改前全套 341 案全綠;升版未改碼 343 過 2 紅(即快評呼叫之舊簽章);改後全套 `npm test` 全綠 348 案、0 pending(新增 `unit-hostTz` 7 案);修前紅:`unit-hostTz` 於改前鏡像之紐約主機 3 案;單點變異 6 項皆擊殺;改前改後之輸出對拍(固定亂數與時鐘,17 段求解流程、68 個輸出檔)於台北、UTC、紐約主機 0 處不同,「現在」落於紐約空窗時只有 `timeTest`、`timeSolved` 不同(改前之缺陷);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出正常、包內無 `src/ott.mjs`;未發布、未提交,`version` 未動.
 - 2026-12-04(日期處理改用 wsemi,規則帳本 WS-DT-01 ~ 03;`package.json` 之 `wsemi` 為 `^1.9.97`):改前全套 334 案全綠;改後全套 `npm test` 全綠 341 案、0 pending(新增 `unit-ott` 6 案、`unit-estimKeys` 1 案);修前紅:`unit-ott` 於 4 個有空窗之主機時區各 1 案失敗;單點變異 12 項皆擊殺(另改前之 `ott.mjs` 跑現行測試紅 4 案);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出與外部 `require` 清單同前;未發布、未提交,`version` 未動.
 - 2026-11-30(策略資料夾之建立、策略檔寫入與讀舊檔失敗不靜默、舊檔口徑無法解讀拒寫、策略夾不得為連結,規則帳本 WS-FW-01 ~ 07;`package.json` 之 `wsemi` 為 `^1.9.88`):全套 `npm test` 全綠 334 案、0 pending(既有 286 案 + `unit-estimKeysWriteFail` 22 案 + `unit-estimKeysRefuse` 26 案);與前一發布版(`wsemi` 1.9.87)之新舊對拍(固定亂數與時鐘,以 `opt.random` 給最佳化亂數,策略檔 63 個、輸出樹 87 項含日誌)正常路徑 0 處不同;單點變異 46 項皆擊殺;本輪改動之 `src/` 與測試工具檔 eslint 0(`test/unit-estimKeys.test.mjs` 有 1 個既有 `no-template-curly-in-string`);`jsdoc` 無 ERROR.未發布、未提交,`version` 未動.
 - 2026-11-26(wsemi 1.9.80 列舉函數第 2 參數遷移,`package.json` 之 `wsemi` 為 `^1.9.80`;規則帳本 WS-FL-01):`src/readStrategies.mjs:85` 改為 `{ levelLimit: 1 }`(第 1 層,行為不變);既有〈僅列第1層, 子資料夾與其內檔案皆不列入〉即層數測試,變異 4 項皆擊殺(見經驗檔);全套 `npm test` 全綠 286 案、0 pending(案數與前一次相同,本輪未新增測試);ESLint 於 `src/readStrategies.mjs` 為 0 error,`test/unit-readStrategies.test.mjs` 有 4 個既有 `quotes` 錯誤(第 228、239、256、264 行,與 `HEAD` 相同,本輪未動);未發布、未提交,`package.json` 之 `version` 未動.
@@ -18,13 +19,16 @@
 
 | 項 | 狀態 | 規則帳本 | 測試 |
 |---|---|---|---|
-| `src/` 無自寫曆法運算;`dayjs` 只用於 `ott.mjs` 之時區轉換,`package.json` 不宣告 | 已做 | WS-DT-01 | 盤點指令(帳本) |
-| `nowTpeStr`、`nowTpeStrp` 用 wsemi `genClockTZ`(不隨主機時區) | 已做 | WS-DT-02 | `unit-ott` |
+| `src/` 無自寫曆法運算、不直接匯入 `dayjs`,`package.json` 不宣告 | 已做 | WS-DT-01 | 盤點指令(帳本) |
+| `nowTpeStr`、`nowTpeStrp` 改由 `w-trade-backtest/src/ott.mjs` 提供 | 已做 | WS-DT-02 | `unit-ott`(相依契約) |
 | `solve.timeSolved` 取自注入之 `ott()` | 已做(程式未改,測試固化) | WS-DT-03 | `unit-estimKeys`〈求解時間solve.timeSolved〉 |
+| 刪 `src/ott.mjs`,引用改 `w-trade-backtest/src/ott.mjs`;`estimKeys` 之輸出於 UTC、台北、紐約主機逐位相同 | 已做 | WS-DT-04 | `unit-hostTz`、`unit-ott`、盤點指令 |
+| 呼叫回測套件已移除 `ott` 參數之函數者依新簽章(`buildStrategyFastSession`,僅測試) | 已做 | WS-DT-05 | `unit-estimKeysBaseUnit`〈S8〉、`unit-estimKeysTimeBasis`〈WS-TB-05〉 |
 
 已知缺口與待辦:
 
-- `ott(字串)`、`ott()`(dayjs `timezone` 外掛)於主機時區之日光節約空窗或整日跳過之日時,字串與瞬時值皆偏移(台北、UTC 主機不受影響),以本套件 `ott` 求解時 `solve.timeSolved` 亦受影響;三套件同源之 `ott.mjs` 收斂與修正由單一擁有者處理(待裁定落點),本套件未改.
+- `docs/` 仍含舊 `ott.mjs.html`(由使用者之發布腳本重建 `jsdoc` 時清除,本輪不重建).
+- 經 `ott` 之其他限制(dayjs 衍生運算、台北歷史夏令時間)由回測套件定義,本套件不另處理.
 
 ## 策略資料夾之建立、策略檔寫入與讀舊檔
 
@@ -43,7 +47,7 @@
 - 列舉策略資料夾之他套件(非經 `readStrategies` 者)須自行略過 `*.tmp`(只在寫入中或行程被終止後出現).
 - 拒寫即中止整輪求解:既有策略庫若有損毀檔(例如舊版就地覆寫時中斷所留),算到該 `tkid` 之求解會 reject,須人工移除或修復;訊息不帶檔名(固定訊息).
 - 舊檔之身分欄(`tkid`／`name`／`interval`／`keys`)缺漏或型別不合者照舊不比對(WS-KN-02).
-- 目標檔為符號連結者讀取跟隨、改名取代該連結;本機無權建立檔案符號連結,未實測.
+- 目標策略檔為符號連結者拒收寫入(需寫入時 reject `invalid fdData: must allow writing strategy files`,不取代連結、不經之寫入;讀舊檔照舊跟隨連結;wsemi 1.9.91 起之行為);本機無權建立檔案符號連結,以替身 `lstatSync` 實跑與讀碼確認,未以真實檔案符號連結實測,亦無行為測試.
 - 策略夾於進入點與建夾檢測之後才換成連結者不再複核.
 - 持檔與掛載點型連結之測試僅 Windows 執行;Linux 未實跑.
 

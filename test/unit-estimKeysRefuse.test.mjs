@@ -8,7 +8,7 @@ import estimPicks from '../src/estimPicks.mjs'
 import estimComps from '../src/estimComps.mjs'
 import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
-import ott from '../src/ott.mjs'
+import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 import { optQuick, stub, capped, isUnder, withFs, sysErr, rejectsFixed, listAll, holdFile } from './tools/strategyFs.mjs'
 
