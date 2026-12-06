@@ -176,6 +176,81 @@ let parseThsCond = (v) => {
 }
 
 
+//buildOptReader, opt之讀取器(內部用, 不入文件): 使一次estimKeys內opt之各鍵只讀取一次(跨套件規格〈輸入參數之檢測機制〉V11)
+//  read(key, def): 讀取opt[key](只在首次, 其後取快取), 值為undefined時回傳def(同lodash之get); opt為null或undefined視為無任何鍵; 讀取拋錯原樣上拋
+//  rest(): 傳給最佳化函數之物件, 其鍵、順序與值同{ ...opt }(自有且可列舉之鍵, 含Symbol鍵), 惟read已讀取之鍵取讀得之值而不再讀取
+let buildOptReader = (opt) => {
+    let has = opt !== null &amp;&amp; opt !== undefined
+    let cache = new Map()
+    let read = (key, def = null) => {
+        if (!cache.has(key)) {
+            cache.set(key, has ? opt[key] : undefined)
+        }
+        let v = cache.get(key)
+        return v === undefined ? def : v
+    }
+    let rest = () => {
+        let r = {}
+        if (!has) {
+            return r
+        }
+        let o = Object(opt)
+        for (let k of Reflect.ownKeys(o)) {
+            if (Object.prototype.propertyIsEnumerable.call(o, k)) {
+                Object.defineProperty(r, k, { value: cache.has(k) ? cache.get(k) : o[k], enumerable: true, writable: true, configurable: true })
+            }
+        }
+        return r
+    }
+    return { read, rest }
+}
+
+
+//parseProvideData, 預建之序列提供者opt.provideData之檢測(內部用, 不入文件)
+//  未給(null或undefined)回傳null(由estimKeys以fdOhlc、fdParam自建, 同既有); 給予者須為物件(isobj)且其buildGetTimeSeriesByTimeRange為函數, 回傳{provideData, buildGetTimeSeriesByTimeRange}(該鍵經讀取器、該方法於本函數內各只讀取一次, 檢測之值即使用之值);
+//  決定回測所讀之序列(資料口徑), 給了而無效即throw、不改為自行讀檔(跨套件規格〈輸入參數之檢測機制〉§11); 讀取拋錯(存取器、已撤銷之Proxy)同無效
+//  無效即throw `invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function`(不含輸入值)
+let MSG_PROVIDE_DATA = 'invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function'
+let parseProvideData = (readOpt) => {
+    let pd = null
+    let fun = null
+    try {
+        pd = readOpt('provideData')
+        if (pd === null || pd === undefined) {
+            return null
+        }
+        if (isobj(pd)) {
+            fun = pd.buildGetTimeSeriesByTimeRange
+        }
+    }
+    catch (err) {
+        fun = null
+    }
+    if (!isfun(fun)) {
+        throw new Error(MSG_PROVIDE_DATA)
+    }
+    return { provideData: pd, buildGetTimeSeriesByTimeRange: fun }
+}
+
+
+//keyOfXs, 設計變數組之精確鍵(內部用, 不入文件), 供同一次estimKeys內記憶各組之評估結果:
+//  xs須為陣列且各元素皆為number(否則回傳null, 不記憶、照常評估); 各元素以String取最短可還原之十進位寫法(相異之雙精度值必得相異之字串), -0另記為'-0'(String(-0)為'0'), 以逗號串接(數字之字串不含逗號, 故串接為單射)
+let keyOfXs = (xs) => {
+    if (!Array.isArray(xs)) {
+        return null
+    }
+    let ks = []
+    for (let i = 0; i &lt; xs.length; i++) {
+        let x = xs[i]
+        if (typeof x !== 'number') {
+            return null
+        }
+        ks.push(Object.is(x, -0) ? '-0' : String(x))
+    }
+    return ks.join(',')
+}
+
+
 //loadBuildBaseUnitNotional, 動態載入w-trade-backtest之buildBaseUnitNotional(內部用, 不入文件): 只在給opt.unit, 或既有策略檔含settings.unit而須解讀時才載入, 使不用基礎單位者不依賴該檔(下游裝到不含該檔之舊版w-trade-backtest時, 本套件與未用新選項者仍可載入);
 //  載入失敗或預設匯出非函數時throw明確之錯誤(不報成選項無效); 訊息不帶原生錯誤之訊息與路徑, 只帶其錯誤碼
 let loadBuildBaseUnitNotional = async () => {
@@ -227,13 +302,17 @@ let timeKeyOf = (settings) => {
  * 單一策略不設持倉門檻：最大持倉名義(summary.uTradeAllMax，給opt.unit時為實際名義)是否超過uIni不檢、不剔除，只隨summary落地；入庫條件與適應值不變
  * 同tkid已有策略時，若既有策略檔之settings.unit與本次不同(一方有一方無，或交易規則三欄、緩衝、單位數不同；查得時刻與來源等記錄欄不計)，或時間口徑不同(缺timeBasis等同'open'；'open'時不計intervalSec；'span'與'open'不同，'span'之intervalSec不同亦不同)，視為新舊口徑混存，不以等效年化比較而以本次口徑覆寫，並於opt.useShowLog為true時於日誌記一行警告(不帶值)；口徑相同者照舊以等效年化比較；既有策略檔之口徑無法解讀者不屬此列，一律不覆寫(見上)
  * opt.useShowLog為true時，日誌中之「每次下單金額」於未給opt.unit時為uTrade，給opt.unit時各單名義依基礎單位而異，改顯示summary可得之最大持倉名義(summary.uTradeAllMax)
- * opt除下列各欄位外，其餘欄位皆原樣傳遞至所選之最佳化函數，兩者欄位名稱無重疊，故可一併給予求解設定
+ * opt除下列各欄位外，其餘欄位皆原樣傳遞至所選之最佳化函數，兩者欄位名稱無重疊，故可一併給予求解設定；一次呼叫內opt之各鍵只讀取一次(傳給最佳化函數者之鍵同{ ...opt }，值為讀得者)
  * 各演算法共通之設定為NContiguous(最佳解連續未更新次數上限，預設100)、NRepeat、NCore、ModeOutLimit、UseRepeat、UseImmigration、LocalSearchMethod與funGetBetter、funGenerationBefore、funGenerationAfter三接口；族群數與迴圈數之欄位名稱各演算法不同，RGA與DE為Np與Ng、PSO為Np與Nl、HS為Ns與Ni、ACO為Na與Nl；另各演算法有其專屬超參數，如PSO之psoC1Start、RGA之rgaCrossover、DE之deF、HS之hsHMCR與ACO之acoAlphaStart等
  * 預設之求解量甚大(單一key約需1萬7千次回測)，僅需快速試算時可調小族群數與NContiguous
  * name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、keys、fdData無效或mode非'long'或'short'時throw(fdData含NUL字元時訊息為`invalid fdData: must not contain a NUL character`；fdData本身為指向資料夾之連結(符號連結、junction、掛載點型)時訊息為`invalid fdData: must not be a link to a folder`，上層路徑經連結者不受限)
  * fdData不存在而無法建立(或既有者不是資料夾)時reject(訊息為`invalid fdData: must allow creating the folder`，於載入數據之前)
  * 策略檔以「寫暫存檔(`&lt;檔名>.&lt;pid>-&lt;時間戳>-&lt;隨機碼>.tmp`，同資料夾)再改名取代」寫出，改名遇占用類錯誤(Windows下目標檔被他行程開著)時重試至多10次(合計至多2.75秒)；寫入失敗(含摘要無法序列化)時reject(訊息為`invalid fdData: must allow writing strategy files`)，求解隨即中止，既有策略檔不變、不留暫存檔
  * 上述fdData之建立、讀舊檔與寫入之訊息皆不帶路徑與輸入值，原錯誤為系統錯誤(如EACCES、EPERM、ENOSPC)時其代碼設於錯誤物件之code
+ * 同一次呼叫內，最佳化函數送入之設計變數組(各元素皆為數值之陣列)以其精確值為鍵記憶評估結果：重複之組未達入庫三門檻者，或達門檻而本次已知其策略檔之等效年化盈虧不低於其值者(覆寫前之比較必不覆寫)，直接回傳評估核心之適應值(與重新評估所得相同)，不再呼叫評估核心、不存檔前重跑、不讀寫策略檔，日誌照記(序號為該次評估之序號)；其餘重複之組照常評估；前提為評估核心是策略之決定性函數(同一策略恆得同一摘要)，注入之核心若帶隨機或依呼叫次數而變，重複之組不會重新評估
+ * 覆寫前之比較(不限於重複之組)：本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準)，且所知之等效年化盈虧不低於新值時，不再讀檔即判為不覆寫；同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑，且評估核心與存檔前重跑之等效年化相同)，結果與每次讀檔相同
+ * 求解時間solve.timeSolved於要寫入策略檔時才以ott()取得(不寫檔之評估不呼叫ott())；opt.useShowLog之日誌摘要只在其為true時組成
+ * 給opt.provideData(預建之序列提供者，如以同一fdOhlc、fdParam建立之w-data-tdprovide)時，以其buildGetTimeSeriesByTimeRange(timeStart, timeEnd)取本次時間窗之序列查詢函數，不再由fdOhlc、fdParam建立提供者與讀檔(fdOhlc、fdParam仍須為非空字串)；同一行程內之多次呼叫共用同一提供者時，序列檔只讀一次(w-data-tdprovide依時間窗快取)；提供者之資料須與fdOhlc、fdParam一致且求解期間不變，本套件不檢查
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimKeys.test.mjs Github}
  * @function
@@ -259,10 +338,11 @@ let timeKeyOf = (settings) => {
  * @param {Number} [opt.thNumTrade=1] 輸入策略須儲存之最少交易次數數值，預設1
  * @param {Number} [opt.thRWin=0.5] 輸入策略須儲存之最低勝率比例數值，預設0.5
  * @param {Number} [opt.thREquivalentCumuProfitOrLossFinalNormYear=0.15] 輸入策略須儲存之最低最終等效年化盈虧比例數值，預設0.15
- * @param {Function} [opt.funRunStrategyCustom=null] 輸入自訂回測評估async函數，傳入{ott,strategy,funGetSeries}物件，須回傳{summary}且summary至少含numTrade、rWin、uEquityFinal與rEquivalentCumuProfitOrLossFinalNormYear四欄，各欄語義須與runStrategy等值(給opt.unit時須依strategy.settings.unit計每單名義，否則策略檔所記之unit與摘要不一致)，回傳之準確性由注入端負責；未給時採runStrategy，預設null
+ * @param {Function} [opt.funRunStrategyCustom=null] 輸入自訂回測評估async函數，傳入{ott,strategy,funGetSeries}物件，須回傳{summary}且summary至少含numTrade、rWin、uEquityFinal與rEquivalentCumuProfitOrLossFinalNormYear四欄，各欄語義須與runStrategy等值(給opt.unit時須依strategy.settings.unit計每單名義，否則策略檔所記之unit與摘要不一致)；須為策略之決定性函數(同一策略恆得同一摘要)，重複之設計變數組不再呼叫(見上)；回傳之準確性由注入端負責；未給時採runStrategy，預設null
  * @param {Boolean} [opt.useRunStrategyBeforeSave=false] 輸入存檔前是否重跑一次回測並以其summary重新衍生檔案內容與檔名布林值，注入僅回傳精簡欄位之評估核心時應設true以維持策略檔欄位口徑，求解搜索仍全程使用自訂函數不受影響，預設false
  * @param {Function} [opt.funRunStrategyCustomBeforeSave=null] 輸入存檔前重跑用之自訂回測async函數，介面同opt.funRunStrategyCustom，僅於opt.useRunStrategyBeforeSave為true時生效，未給時採runStrategy，預設null
  * @param {Boolean} [opt.useShowLog=false] 輸入是否顯示求解過程log布林值，預設false
+ * @param {Object} [opt.provideData=null] 輸入預建之序列提供者物件(介面同w-data-tdprovide：須有buildGetTimeSeriesByTimeRange函數，傳入timeStart與timeEnd，回傳或resolve序列查詢函數)，給予時以之取本次時間窗之序列查詢函數，不再由fdOhlc、fdParam建立與讀檔，其資料須與fdOhlc、fdParam一致且求解期間不變，由呼叫端負責(本套件不檢查；w-data-tdprovide之提供者快取已讀之序列，序列檔更新後須另建提供者)；給予而非物件、無此函數或讀取拋錯時throw(於建立fdData與載入數據之前)，其回傳非函數時亦throw(於建立fdData之後、求解之前)，訊息皆為`invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function`(不含輸入值；決定回測所讀之序列，不改為自行讀檔)，其拋錯則原樣上拋，null或未給為以fdOhlc、fdParam自建(同既有)，預設null
  * @param {Number|String} [opt.uIni=1000] 輸入研究用本金之有效正數(數字或數字字串，通過即轉為數值)，寫入策略之settings.uIni(只是夠大之名目值，績效以等效年化計)，給予而非有效正數時throw(訊息為`invalid opt.uIni: must be a positive number`)，null或未給為1000，預設1000
  * @param {Object} [opt.unit=null] 輸入基礎單位選項一般物件{rule,buffer,units}(rule為交易規則{stepSize,minQty,minNotional}，各為有效數字或數字字串且大於0，可另含查得時刻與來源等記錄欄；buffer為非負數，null或未給為0.1；units為正整數，null或未給為1；介面同w-trade-backtest之settings.unit)，給予時才動態載入w-trade-backtest(>=1.1.40)之buildBaseUnitNotional(檔不存在或無預設匯出之函數時throw `opt.unit requires w-trade-backtest >= 1.1.40 (src/buildBaseUnitNotional.mjs)…`；未給時不因本選項載入，僅於既有策略檔含settings.unit而須解讀時載入)，以之檢測選項並以價格1試算一次(步長格數超過安全整數或數量與名義超出雙精度範圍即throw；實際價位遠低於1且步長極小、或遠高於1而名義超出雙精度範圍者，於回測時才拋錯)，通過後複製，並以其回傳之轉型後選項(rule三欄、buffer、units皆為數值，未給之buffer與units已補預設，不寫入null)覆蓋副本之對應欄位(本套件不另自行轉換；交易規則之其他欄位原樣保留)，寫入策略之settings.unit(每個策略各一份)，無效時throw(訊息以`invalid opt.unit`起頭、不含輸入值)，null或未給為不使用基礎單位，預設null
  * @returns {Promise} 回傳Promise，resolve為求解結果物件，含bestSolution(最佳解，內有ps設計變數陣列與fitness適應值)、stopMode(觸發停止之機制字串)、stopIteration(停止時之迴圈數)與stopExecutions(停止時之核心分析次數)等欄位
@@ -324,6 +404,17 @@ let timeKeyOf = (settings) => {
  * console.log(mTime.stopMode) //策略檔之settings於既有鍵之後另含intervalSec 86400與timeBasis 'span'
  * // => 'stop by iContinue[100] >= NContiguous[100]'
  *
+ * //同一行程內多次求解共用預建之序列提供者(以同一fdOhlc、fdParam建立; 序列檔只讀一次, 各次之時間窗仍由timeStart、timeEnd決定)
+ * import dataProvide from 'w-data-tdprovide'
+ * let provideData = dataProvide('./data/ohlc', './data/param')
+ * let mShared = await estimKeys(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2022-07-01T00:00:00', '2025-04-08T00:00:00', 'long', keys, './data/strategy', {
+ *     thsTp: [1, 2, 3],
+ *     thsSl: [1, 2, 3],
+ *     provideData,
+ * })
+ * console.log(mShared.stopMode) //策略檔與未給provideData者相同
+ * // => 'stop by iContinue[100] >= NContiguous[100]'
+ *
  */
 let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, keys, fdData, opt = {}) => {
 
@@ -356,44 +447,48 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
     }
     chkFdData(fdData)
 
-    let methodOml = get(opt, 'methodOml', '')
+    //optReader, opt之各鍵只讀取一次(本函數與傳給最佳化函數者皆取讀得之值)
+    let optReader = buildOptReader(opt)
+    let readOpt = optReader.read
+
+    let methodOml = readOpt('methodOml', '')
     if (methodOml !== 'RGA' &amp;&amp; methodOml !== 'DE' &amp;&amp; methodOml !== 'HS' &amp;&amp; methodOml !== 'PSO' &amp;&amp; methodOml !== 'ACO') {
         methodOml = 'PSO' //非五者之一時採PSO, 使solve.methodOml記錄實際採用之演算法
     }
 
     //thsTp, thsSl, 止盈止損候選(百分比), 未給(null或undefined)時為1至10(同既有); 給予者影響下單之金額與回測結果, 須為有效候選(見parseThsPct), 無效即throw(不改用預設), 於建立fdData與載入數據之前; 通過者轉為數值後使用與落地(檢測之值即使用之值)
-    let thsTp = parseThsPct(get(opt, 'thsTp', null), 'opt.thsTp')
+    let thsTp = parseThsPct(readOpt('thsTp'), 'opt.thsTp')
     if (thsTp === null) {
         thsTp = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     }
-    let thsSl = parseThsPct(get(opt, 'thsSl', null), 'opt.thsSl')
+    let thsSl = parseThsPct(readOpt('thsSl'), 'opt.thsSl')
     if (thsSl === null) {
         thsSl = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     }
 
     //thNumTrade, thRWin, thREquivalentCumuProfitOrLossFinalNormYear, 入庫之篩選門檻, 無效時改用預設(跨套件規格K3, 不影響下單金額)
-    let thNumTrade = get(opt, 'thNumTrade', null)
+    let thNumTrade = readOpt('thNumTrade')
     if (!isnum(thNumTrade)) {
         thNumTrade = 1
     }
-    let thRWin = get(opt, 'thRWin', null)
+    let thRWin = readOpt('thRWin')
     if (!isnum(thRWin)) {
         thRWin = 0.5
     }
-    let thREquivalentCumuProfitOrLossFinalNormYear = get(opt, 'thREquivalentCumuProfitOrLossFinalNormYear', null)
+    let thREquivalentCumuProfitOrLossFinalNormYear = readOpt('thREquivalentCumuProfitOrLossFinalNormYear')
     if (!isnum(thREquivalentCumuProfitOrLossFinalNormYear)) {
         thREquivalentCumuProfitOrLossFinalNormYear = 0.15
     }
-    let funRunStrategyCustom = get(opt, 'funRunStrategyCustom', null)
-    let useRunStrategyBeforeSave = get(opt, 'useRunStrategyBeforeSave', null)
+    let funRunStrategyCustom = readOpt('funRunStrategyCustom')
+    let useRunStrategyBeforeSave = readOpt('useRunStrategyBeforeSave')
     if (!isbol(useRunStrategyBeforeSave)) {
         useRunStrategyBeforeSave = false
     }
-    let funRunStrategyCustomBeforeSave = get(opt, 'funRunStrategyCustomBeforeSave', null)
-    let useShowLog = get(opt, 'useShowLog', null)
+    let funRunStrategyCustomBeforeSave = readOpt('funRunStrategyCustomBeforeSave')
+    let useShowLog = readOpt('useShowLog')
 
     //uIni, 研究用本金(寫入策略之settings.uIni), 未給時為1000(同既有); 給予者須為有效正數(數字或數字字串), 通過即轉為數值使用(檢測之值即使用之值), 無效即throw(不改用預設, 否則策略檔所記之本金與呼叫端之意圖不符而無人察覺), 訊息不含輸入值
-    let uIni = get(opt, 'uIni', null)
+    let uIni = readOpt('uIni')
     if (uIni === null) {
         uIni = 1000
     }
@@ -407,7 +502,7 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
     //unit, 基礎單位選項{rule,buffer,units}(寫入策略之settings.unit, 由w-trade-backtest依基礎單位定每單名義), 未給時為null(同既有, 每單名義為uTrade)
     //  給予時才動態載入w-trade-backtest之buildBaseUnitNotional(未給unit之路徑不依賴該檔), 先複製(各欄位僅讀取一次, 其後檢測與轉換皆用此副本, 檢測之值即使用之值),
     //  以之檢測(與回測各路徑檢測settings.unit者同一函數; 無效即throw, 於載入數據之前), 並取其回傳之轉型後選項(rule三欄、buffer、units為數值, null或未給之buffer與units已補預設, 不寫入null)覆蓋副本之對應欄位, 使策略檔記錄實際採用之數值
-    let unit = get(opt, 'unit', null)
+    let unit = readOpt('unit')
     let unitKey = null //基礎單位選項之識別字串(buildBaseUnitNotional之key, 同key即同口徑), 供同tkid覆寫前比對新舊口徑
     let buildBaseUnitNotional = null
     if (unit !== null) {
@@ -425,20 +520,20 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
     }
 
     //thsCond, 條件門檻之格點(各key共用, '>'與'&lt;'兩組相同), 未給時為null(同既有, 格點為rang(-thLim,thLim,thLim*20)); 給予者檢測、轉為數值並編碼為設計變數之可用值, 無效即throw(於載入數據之前)
-    let rThsCond = parseThsCond(get(opt, 'thsCond', null))
+    let rThsCond = parseThsCond(readOpt('thsCond'))
     let thsCond = rThsCond === null ? null : rThsCond.ths
     let mapCond = rThsCond === null ? null : rThsCond.mapCond
 
     //levelNumTradeBounds, 交易次數級距之下界, 未給時為null(同既有, 採calcLevelNumTrade之預設級距); 給予者檢測並轉為數值, 無效即throw(於載入數據之前)
-    let levelNumTradeBounds = parseLevelNumTradeBounds(get(opt, 'levelNumTradeBounds', null), 'opt.levelNumTradeBounds')
+    let levelNumTradeBounds = parseLevelNumTradeBounds(readOpt('levelNumTradeBounds'), 'opt.levelNumTradeBounds')
 
     //optFn, genStrategyFileName之設定(級距設定須與tkid一致)
     let optFn = { levelNumTradeBounds }
 
     //intervalSec, timeBasis, 每根K線之秒數與時間口徑(名稱與w-trade-backtest之settings同), 未給時皆為null(同既有, settings不附加);
     //  給予任一者時以w-trade-backtest(>=1.1.43)之parseBarTime檢測(與回測各路徑檢測settings.intervalSec、settings.timeBasis者同一函數; 無效即throw, 於載入數據之前), 只把有給之鍵(其回傳之轉換後之值)附加於策略之settings
-    let intervalSec = get(opt, 'intervalSec', null)
-    let timeBasis = get(opt, 'timeBasis', null)
+    let intervalSec = readOpt('intervalSec')
+    let timeBasis = readOpt('timeBasis')
     let settingsTime = null //附加於策略settings之時間口徑鍵(只含有給者; 鍵序intervalSec、timeBasis)
     if (intervalSec !== null || timeBasis !== null) {
         let bt = parseBarTime({ intervalSec, timeBasis }, 'opt') //無效時throw(訊息為`invalid opt.intervalSec: …`或`invalid opt.timeBasis: …`, 不含輸入值)
@@ -452,14 +547,27 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
     }
     let timeKey = timeKeyOf(settingsTime) //本次之時間口徑, 未給為'open'
 
-    //provideData
-    let provideData = dataProvide(fdOhlc, fdParam)
+    //provideData, 序列提供者: 給opt.provideData時沿用呼叫端預建者(不再由fdOhlc、fdParam建立與讀檔), 給了而無效即throw(見parseProvideData, 於建立fdData與載入數據之前); 未給時同既有
+    let rProvideData = parseProvideData(readOpt)
+    let provideData = null
+    let buildGetTimeSeriesByTimeRange = null
+    if (rProvideData !== null) {
+        provideData = rProvideData.provideData
+        buildGetTimeSeriesByTimeRange = rProvideData.buildGetTimeSeriesByTimeRange
+    }
+    else {
+        provideData = dataProvide(fdOhlc, fdParam)
+        buildGetTimeSeriesByTimeRange = provideData.buildGetTimeSeriesByTimeRange
+    }
 
     //fdData, 儲存策略資料夾, 由呼叫端指定, 不存在則建立; 無法作為資料夾使用即throw(於載入數據之前)
     ensureFdData(fdData)
 
-    //funGetSeries
-    let funGetSeries = await provideData.buildGetTimeSeriesByTimeRange(timeStart, timeEnd)
+    //funGetSeries, 每次呼叫各建一個(時間窗由本次之timeStart、timeEnd決定); 給opt.provideData者其回傳須為函數, 否則throw(同上之訊息; 須呼叫才知, 故於建立fdData之後、求解之前)
+    let funGetSeries = await buildGetTimeSeriesByTimeRange.call(provideData, timeStart, timeEnd)
+    if (rProvideData !== null &amp;&amp; !isfun(funGetSeries)) {
+        throw new Error(MSG_PROVIDE_DATA)
+    }
 
     //tid
     let tid = genTid(name, interval, mode, keys)
@@ -591,7 +699,17 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
     //  舊檔身分(tkid/name/interval)或指標keys與本次不一致代表雜湊碰撞, 直接throw以避免無聲覆寫;
     //  舊檔與本次之基礎單位口徑或時間口徑不同(新舊口徑混存, 等效年化不可比較)回傳true(以本次口徑覆寫並於日誌警告);
     //  新等效年化盈虧較佳時回傳true(原地覆寫), 否則回傳false(保留既有較佳者)
+    //lbEq, 本次呼叫已知之各策略檔(fpStrategy)之等效年化盈虧(p2r後之值), 供覆寫前之比較免重讀檔:
+    //  只記「舊檔身分與本次一致、口徑與本次相同、舊值可解讀」時讀得之舊值(即下方比較所用者), 或本次寫入該檔之值(本次寫入者之身分與口徑必與本次相同; 值取自實際寫出之內容, 不可解讀者刪除, 其後照舊讀檔);
+    //  同一檔名必為同一tkid(檔名為tkid之純函數), 故其後同檔名之比較, 身分與口徑之判斷結果不變, 只餘等效年化之比較
+    let lbEq = new Map()
+
     let checkSavable = async (fpStrategy, fnStrategy, tkid, rEquivalentCumuProfitOrLossFinalNormYearNew) => {
+
+        //check, 本次已知此檔之等效年化盈虧不低於新值者, 新值不可能較佳, 免重讀檔直接回傳false(與讀檔比較之結果相同: 此檔之值只因本次寫入或他寫入者寫入較佳者而改變, 見WS-PF-03)
+        if (lbEq.has(fpStrategy) &amp;&amp; !(rEquivalentCumuProfitOrLossFinalNormYearNew > lbEq.get(fpStrategy))) {
+            return false
+        }
 
         //dataOld, 無同檔名策略為null; 存在而讀不出策略內容者throw(不覆寫無法比較之既有策略)
         let dataOld = readStrategyOld(fpStrategy)
@@ -643,6 +761,7 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
         let vOld = get(dataOld, 'summary.rEquivalentCumuProfitOrLossFinalNormYear', null)
         chkRatioOld(vOld)
         let rEquivalentCumuProfitOrLossFinalNormYearOld = p2r(vOld)
+        lbEq.set(fpStrategy, rEquivalentCumuProfitOrLossFinalNormYearOld)
 
         //check, 出現更好的等效盈虧比例, 原地覆寫
         if (rEquivalentCumuProfitOrLossFinalNormYearNew > rEquivalentCumuProfitOrLossFinalNormYearOld) {
@@ -662,11 +781,31 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
     let ifun = 0
     let fitnessMin = 1e20
 
+    //memoFit, 本次呼叫已評估完成之設計變數組(keyOfXs之精確鍵)之結果{fitness(評估核心之適應值, 未經存檔前重跑), pass(是否滿足入庫三門檻), fp(依評估核心之摘要所得之策略檔路徑), rNew(其等效年化盈虧), brief(日誌摘要, 僅useShowLog且pass時)}:
+    //  評估核心須為策略之決定性函數(同一策略恆得同一摘要, 見WS-PF-01), 故同一設計變數組之策略、摘要、適應值與檔名皆同; 重複者依WS-PF-02直接回傳, 不再評估、不嘗試寫檔
+    let memoFit = new Map()
+
     //fun
     let fun = async (xs) => {
         //xs: 各元素為整數指標, 代表key所使用的conds
 
         ifun++
+
+        //memo, 重複之設計變數組: 未達入庫門檻者, 或達門檻而本次已知其檔之等效年化盈虧不低於新值者(覆寫前比較必回false, 見checkSavable), 既有流程不寫檔且回傳評估核心之適應值, 故直接回傳之(達門檻者照記'可用參數組'之日誌);
+        //  其餘(達門檻而此檔之值未知或低於新值)照常評估(同既有, 含存檔前重跑與寫檔)
+        let kXs = keyOfXs(xs)
+        let mm = kXs === null ? undefined : memoFit.get(kXs)
+        if (mm !== undefined) {
+            if (!mm.pass) {
+                return mm.fitness
+            }
+            if (lbEq.has(mm.fp) &amp;&amp; !(mm.rNew > lbEq.get(mm.fp))) {
+                if (useShowLog) {
+                    console.log(ifun, '可用參數組', mm.brief)
+                }
+                return mm.fitness
+            }
+        }
 
         //rStopLoss, rTakeProfit
         let rStopLoss = xs[0] //止損
@@ -818,7 +957,7 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
                     thsSl,
                     ...(thsCond === null ? {} : { thsCond }), //給opt.thsCond時才記(轉為數值之格點), 未給者不記(同既有)
                     ...(levelNumTradeBounds === null ? {} : { levelNumTradeBounds }), //給opt.levelNumTradeBounds時才記(轉為數值之下界), 未給者不記(同既有)
-                    timeSolved: ott().format('YYYY-MM-DDTHH:mm:ss'),
+                    //timeSolved, 求解時間於要寫檔時才取(接於solve之末鍵, 見writeStrategy之前), 不寫檔之評估不呼叫ott()
                 },
 
             }
@@ -828,35 +967,43 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
         let res = genRes(r)
         //  console.log(ifun, res)
 
-        //kTrade, vTrade, 日誌之下單金額欄: 未給unit時為每次下單金額(uTrade), 給unit時各單名義依基礎單位而異(不讀uTrade), 改顯示summary可得之最大持倉名義(缺時為空字串)
-        let kTrade = '每次下單金額'
-        let vTrade = res.settings.uTrade
-        if (unit !== null) {
-            kTrade = '最大持倉名義(基礎單位)'
-            vTrade = get(res.summary, 'uTradeAllMax', '')
+        //fitnessCore, 評估核心之適應值(存檔前重跑不改之), 供重複之設計變數組回傳(見memoFit)
+        let fitnessCore = res.fitness
+
+        //resBrief, 日誌摘要, 只供useShowLog之日誌, 故只在useShowLog時組(不組時不讀summary之其餘欄位)
+        let resBrief = null
+        if (useShowLog) {
+
+            //kTrade, vTrade, 日誌之下單金額欄: 未給unit時為每次下單金額(uTrade), 給unit時各單名義依基礎單位而異(不讀uTrade), 改顯示summary可得之最大持倉名義(缺時為空字串)
+            let kTrade = '每次下單金額'
+            let vTrade = res.settings.uTrade
+            if (unit !== null) {
+                kTrade = '最大持倉名義(基礎單位)'
+                vTrade = get(res.summary, 'uTradeAllMax', '')
+            }
+
+            resBrief = {
+
+                '方向': res.mode,
+                [kTrade]: vTrade,
+                '止盈': dig(res.settings.rTakeProfit * 100, 1) + '%',
+                '止損': dig(res.settings.rStopLoss * 100, 1) + '%',
+                // '最大持倉金額': res.summary.uTradeAllMax,
+                '最大持倉比例': res.summary.rTradeAllMax,
+                '交易次數': res.summary.numTrade,
+                '最大回撤率': res.summary.rDrawdownMax,
+                '勝率': res.summary.rWin,
+                '夏普值': dig(res.summary.rSharpe, 4),
+                '最終盈虧': res.summary.rCumuProfitOrLossFinal,
+                '最終等效盈虧': res.summary.rEquivalentCumuProfitOrLossFinal,
+                '最終等效年化盈虧': res.summary.rEquivalentCumuProfitOrLossFinalNormYear,
+
+                'fitness': res.fitness,
+
+            }
+            // console.log(ifun, resBrief)
+
         }
-
-        //resBrief
-        let resBrief = {
-
-            '方向': res.mode,
-            [kTrade]: vTrade,
-            '止盈': dig(res.settings.rTakeProfit * 100, 1) + '%',
-            '止損': dig(res.settings.rStopLoss * 100, 1) + '%',
-            // '最大持倉金額': res.summary.uTradeAllMax,
-            '最大持倉比例': res.summary.rTradeAllMax,
-            '交易次數': res.summary.numTrade,
-            '最大回撤率': res.summary.rDrawdownMax,
-            '勝率': res.summary.rWin,
-            '夏普值': dig(res.summary.rSharpe, 4),
-            '最終盈虧': res.summary.rCumuProfitOrLossFinal,
-            '最終等效盈虧': res.summary.rEquivalentCumuProfitOrLossFinal,
-            '最終等效年化盈虧': res.summary.rEquivalentCumuProfitOrLossFinalNormYear,
-
-            'fitness': res.fitness,
-
-        }
-        // console.log(ifun, resBrief)
 
         //update fitnessMin
         if (fitnessMin > res.fitness) {
@@ -870,8 +1017,8 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
 
         }
 
-        //儲存可用參數組
-        if (
+        //pass, 是否滿足入庫三門檻
+        let pass = (
             res.numTrade >= thNumTrade &amp;&amp;
             rWin >= thRWin &amp;&amp;
             // rCumuProfitOrLossFinal > 0 &amp;&amp;
@@ -879,7 +1026,13 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
             // rEquivalentCumuProfitOrLossFinal >= 0.3 &amp;&amp;
             rEquivalentCumuProfitOrLossFinalNormYear >= thREquivalentCumuProfitOrLossFinalNormYear &amp;&amp; //單策略等效年化報酬率之限制, 不能給太高
             true
-        ) {
+        )
+
+        //fpCore, 依評估核心之摘要所得之策略檔路徑(存檔前重跑使檔名改變者不改之), 供重複之設計變數組判斷(見memoFit)
+        let fpCore = null
+
+        //儲存可用參數組
+        if (pass) {
 
             if (useShowLog) {
                 console.log(ifun, '可用參數組', resBrief)
@@ -890,6 +1043,7 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
 
             //fpStrategy
             let fpStrategy = path.resolve(fdData, fnStrategy)
+            fpCore = fpStrategy
 
             //b, 檢查是否已有同tkid策略, 無舊檔即寫入, 已有者僅於新等效年化盈虧更佳時覆寫(舊檔讀不出可比較之內容時throw)
             let b = await checkSavable(fpStrategy, fnStrategy, res.tkid, rEquivalentCumuProfitOrLossFinalNormYear)
@@ -929,11 +1083,43 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
 
                 //writeStrategy, 寫暫存檔再改名, 失敗即throw(estimKeys隨之reject)
                 if (b) {
-                    writeStrategy(fpStrategy, res)
+
+                    //timeSolved, 求解時間(取自注入之ott, 接於solve之末鍵)
+                    res.solve.timeSolved = ott().format('YYYY-MM-DDTHH:mm:ss')
+
+                    let cNew = writeStrategy(fpStrategy, res)
+
+                    //lbEq, 本次寫入之值即此檔之現值(身分與口徑同本次), 取自實際寫出之內容(同其後讀檔所得者; 不自記憶體之res.summary取, 序列化之結果可能與之不同); 不可解讀(讀回時將拒寫)者刪除, 其後照常讀檔
+                    let vNew = get(JSON.parse(cNew), 'summary.rEquivalentCumuProfitOrLossFinalNormYear', null)
+                    let okNew = true
+                    try {
+                        chkRatioOld(vNew)
+                    }
+                    catch (err) {
+                        okNew = false
+                    }
+                    if (okNew) {
+                        lbEq.set(fpStrategy, p2r(vNew))
+                    }
+                    else {
+                        lbEq.delete(fpStrategy)
+                    }
+
                 }
 
             }
 
+        }
+
+        //memoFit, 記錄本組之結果(評估完成才記; 拋錯者不記)
+        if (kXs !== null) {
+            memoFit.set(kXs, {
+                fitness: fitnessCore,
+                pass,
+                fp: fpCore,
+                rNew: rEquivalentCumuProfitOrLossFinalNormYear,
+                brief: pass ? resBrief : null,
+            })
         }
 
         return res.fitness
@@ -962,7 +1148,7 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
         // funGenerationBefore,
         // funGenerationAfter,
         // funGetBetter,
-        ...opt,
+        ...optReader.rest(),
     })
     if (useShowLog) {
         // console.log('m', m)
@@ -991,7 +1177,7 @@ export default estimKeys
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Dec 05 2026 17:21:26 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Dec 06 2026 10:18:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
