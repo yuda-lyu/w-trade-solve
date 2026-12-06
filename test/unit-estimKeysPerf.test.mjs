@@ -1,0 +1,627 @@
+import assert from 'assert'
+import fs from 'fs'
+import path from 'path'
+import { spawnSync } from 'child_process'
+import * as nodeModule from 'module'
+import { fileURLToPath } from 'url'
+import dataProvide from 'w-data-tdprovide'
+import ott from 'w-trade-backtest/src/ott.mjs'
+import estimKeys from '../src/estimKeys.mjs'
+import estimFinder from '../src/estimFinder.mjs'
+import readStrategies from '../src/readStrategies.mjs'
+import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
+import { withFs, isUnder } from './tools/strategyFs.mjs'
+
+
+//規格來源: sgud/rule/rulebook.md 之 WS-PF-01 ~ WS-PF-06 與 src/estimKeys.mjs 之 JSDoc
+//  WS-PF-01、02: 同一次呼叫內以設計變數組之精確值記憶評估結果; 重複之組未達門檻者, 或達門檻而本次已知其策略檔之等效年化不低於其值者, 直接回傳評估核心之適應值(不再評估、不讀寫檔、日誌照記), 其餘照常評估
+//  WS-PF-03: 覆寫前之比較, 本次已讀過(身分與口徑皆同)或寫過同檔名之策略且所知之值不低於新值時, 不再讀檔即判為不覆寫
+//  WS-PF-04: solve.timeSolved於要寫檔時才以ott()取得; WS-PF-05: useShowLog之日誌摘要只在其為true時組成
+//  WS-PF-06: opt.provideData(預建之序列提供者)之使用與檢測
+
+
+let fdTmp = buildFdTmp('estimKeysPerf')
+
+
+//canHook, module.register(子行程之模組解析鉤子)需Node >= 20.6(或18.19)
+let canHook = typeof nodeModule.register === 'function'
+
+
+//runSeq, 子行程(test/tools/evalSeqRun.mjs)掛上解析鉤子(替身最佳化函數依序評估指定之設計變數組)後執行各情境, 回傳其最後一行之JSON
+let runSeq = () => {
+    let fdTools = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'tools')
+    let r = spawnSync(process.execPath, [path.resolve(fdTools, 'evalSeqRun.mjs'), path.resolve(fdTmp, 'seq')], { encoding: 'utf8', windowsHide: true, timeout: 150000 })
+    let ls = String(r.stdout || '').trim().split('\n')
+    try {
+        return JSON.parse(ls[ls.length - 1])
+    }
+    catch (err) {
+        throw new Error(`evalSeqRun 輸出非預期: status ${r.status}; ${String(r.stderr || '').slice(0, 500)}`)
+    }
+}
+
+
+//mulberry32, 固定亂數(交給最佳化函數之opt.random, 同設定之求解序列即相同)
+let mulberry32 = (a) => () => {
+    a |= 0
+    a = a + 0x6D2B79F5 | 0
+    let t = Math.imul(a ^ a >>> 15, 1 | a)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 4294967296
+}
+
+
+//MSG_PD, opt.provideData無效之固定訊息
+let MSG_PD = 'invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function'
+
+
+//optQuick, 三門檻放寬且縮小求解量
+let optQuick = {
+    thsTp: [3],
+    thsSl: [2],
+    thNumTrade: 1,
+    thRWin: 0,
+    thREquivalentCumuProfitOrLossFinalNormYear: -1e9,
+    Np: 8,
+    NContiguous: 5,
+    UseRepeat: false,
+    UseImmigration: false,
+}
+
+
+//filesOf, 策略夾內各策略檔之內容(去掉寫檔與回測當下之時刻solve.timeSolved、summary.timeTest), 依檔名排序
+let filesOf = (fd) => {
+    return readStrategies(fd, { readContent: true })
+        .map((s) => {
+            let c = JSON.parse(JSON.stringify(s.data))
+            delete c.solve.timeSolved
+            if (c.summary) {
+                delete c.summary.timeTest
+            }
+            return [s.name, c]
+        })
+        .sort((a, b) => (a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0)))
+}
+
+
+//countReads, 執行fn期間讀取fds(資料夾陣列)任一者之下之檔(readFileSync)之次數
+let countReads = async (fds, fn) => {
+    let n = 0
+    let r = await withFs({
+        readFileSync: (orig) => function (p, ...args) {
+            if (fds.some((fd) => isUnder(p, fd))) {
+                n++
+            }
+            return orig.call(this, p, ...args)
+        },
+    }, fn)
+    return { n, r }
+}
+
+
+describe('estimKeys 求解之效能(WS-PF)', function() {
+
+    after(function() {
+        fs.rmSync(fdTmp, { recursive: true, force: true })
+    })
+
+    describe('替身最佳化函數依序評估指定之設計變數組(子行程以模組解析鉤子替換; 各情境另以類陣列物件送入同一序列作「每次皆評估」之對照)', function() {
+
+        let o = null
+
+        before(function() {
+            this.timeout(180000)
+            if (canHook) {
+                o = runSeq()
+            }
+        })
+
+        beforeEach(function() {
+            if (!canHook) {
+                console.log('略過: module.register需Node >= 20.6(或18.19)')
+                this.skip()
+            }
+        })
+
+        it('前提: 鉤子生效(替身最佳化函數)', function() {
+            assert.strictEqual(o.hook, 'stub')
+        })
+
+        it('WS-PF-02 重複而未達門檻者: 評估核心每組只呼叫一次, 各次回傳值與每次皆評估者相同', function() {
+            //序列A,B,A,A,B,C,A(勝率皆低於thRWin 0.5): 相異3組
+            let { memo, each } = o.s1
+            assert.strictEqual(memo.r, 'resolved')
+            assert.strictEqual(new Set(memo.outs).size, 3, `鑑別前提: 三組之適應值相異 ${memo.outs}`)
+            assert.strictEqual(each.core, 7, '對照: 類陣列物件每次皆評估')
+            assert.strictEqual(memo.core, 3, '每組只評估一次')
+            assert.deepStrictEqual(memo.outs, each.outs, '各次回傳值')
+            assert.strictEqual(memo.write, 0)
+            assert.strictEqual(memo.read, 0)
+        })
+
+        it('WS-PF-02 重複而達門檻且已知不覆寫者: 不再評估、不讀寫策略檔, 日誌照記(序號為該次評估之序號), 回傳值、日誌與策略檔皆與每次皆評估者相同', function() {
+            //序列A(20%),B(10%),A,C(勝率40%未達),B,A: A先寫入, B不覆寫
+            let { memo, each } = o.s2
+            assert.strictEqual(each.core, 6, '對照: 每次皆評估')
+            assert.strictEqual(memo.core, 3, '相異3組各評估一次')
+            assert.deepStrictEqual(memo.outs, each.outs, '各次回傳值')
+            assert.deepStrictEqual(memo.logs, each.logs, '日誌(含序號與摘要)')
+            assert.deepStrictEqual(memo.files, each.files, '策略檔')
+            assert.strictEqual(memo.write, 1, '只有首次之A寫檔')
+            assert.strictEqual(memo.read, 1, '只有首次之A讀檔(無舊檔), 其後已知不覆寫')
+            //可用參數組之日誌: 第1、2、3、5、6次評估(第4次之C未達門檻)
+            let ns = memo.logs.map((l) => JSON.parse(l)).filter((a) => a[1] === '可用參數組').map((a) => a[0])
+            assert.deepStrictEqual(ns, [1, 2, 3, 5, 6])
+        })
+
+        it('WS-PF-02 重複而此檔之值低於新值(存檔前重跑寫入較低之值)者照常評估, 含存檔前重跑與寫檔, 與每次皆評估者相同', function() {
+            //既有28%; 序列A(核心30%、重跑25%), A, B(核心27%、重跑27%): 每次皆讀得較低之值而重跑、寫入, 最後為27%
+            let { memo, each } = o.s3
+            assert.strictEqual(memo.r, 'resolved')
+            for (let [k, v] of [['core', 3], ['save', 3], ['write', 3]]) {
+                assert.strictEqual(each[k], v, `對照 ${k}`)
+                assert.strictEqual(memo[k], v, k)
+            }
+            assert.deepStrictEqual(memo.outs, each.outs)
+            assert.deepStrictEqual(memo.files, each.files)
+            let fs3 = Object.values(memo.files)
+            assert.strictEqual(fs3.length, 1)
+            assert.strictEqual(fs3[0].summary.rEquivalentCumuProfitOrLossFinalNormYear, '27.00%', '本次寫入之較低值不作為較高之下界(依寫入之值, 不取最大)')
+        })
+
+        it('WS-PF-03 寫入低於既有之值(存檔前重跑)後, 其後之比較依寫入之值(不取先前讀得之較高值), 與每次皆評估者相同', function() {
+            //既有28%; 序列A(核心30%、重跑25%), B(27%), A: 25% → 27% → 25%
+            let { memo, each } = o.s3b
+            assert.strictEqual(memo.r, 'resolved')
+            for (let [k, v] of [['core', 3], ['save', 3], ['write', 3]]) {
+                assert.strictEqual(each[k], v, `對照 ${k}`)
+                assert.strictEqual(memo[k], v, k)
+            }
+            assert.deepStrictEqual(memo.outs, each.outs)
+            assert.deepStrictEqual(memo.files, each.files)
+            assert.deepStrictEqual(Object.values(memo.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['25.00%'])
+        })
+
+        it('WS-PF-02 重複而原檔名之值未知(存檔前重跑換檔名且新檔名已有較佳者, 未寫)者照常評估, 與每次皆評估者相同', function() {
+            let { memo, each } = o.s4
+            for (let [k, v] of [['core', 2], ['save', 2], ['write', 0]]) {
+                assert.strictEqual(each[k], v, `對照 ${k}`)
+                assert.strictEqual(memo[k], v, k)
+            }
+            assert.deepStrictEqual(memo.outs, each.outs)
+            assert.deepStrictEqual(memo.files, each.files)
+            assert.deepStrictEqual(Object.values(memo.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['50.00%'], '既有者不變')
+        })
+
+        it('WS-PF-02 重複者回傳評估核心之適應值(不是存檔前重跑之適應值), 與每次皆評估者相同', function() {
+            //A之核心勝率60%、重跑70%(等效年化同為20%, 同檔名): 首次寫檔回傳重跑之適應值, 重複者不覆寫而回傳核心之適應值
+            let { memo, each } = o.s7
+            assert.notStrictEqual(each.outs[0], each.outs[1], '鑑別前提: 兩者之適應值不同')
+            assert.deepStrictEqual(memo.outs, each.outs)
+            assert.strictEqual(memo.core, 1)
+            assert.strictEqual(each.core, 2)
+            assert.strictEqual(memo.save, 1)
+            assert.strictEqual(each.save, 1)
+        })
+
+        it('WS-PF-01 記憶只在同一次呼叫內(同一策略夾連續兩次呼叫, 各自評估一次)', function() {
+            assert.deepStrictEqual(o.s5.map((r) => r.core), [1, 1])
+            assert.deepStrictEqual(o.s5.map((r) => r.outs), [[1.4, 1.4], [1.4, 1.4]])
+        })
+
+        it('WS-PF-01 鍵為精確值: 止損之解值-0與0為不同之組', function() {
+            //序列[0,…], [-0,…], [0,…]
+            assert.strictEqual(o.s6.core, 2)
+            assert.deepStrictEqual(o.s6.negs, [false, true])
+        })
+
+        it('WS-PF-01 鍵為各元素之精確值依序串接(單射): 各元素字串直接相連相同之兩組仍為不同之組', function() {
+            //序列P,Q,P,Q; P=[0.1,0.21,10.1]、Q=[0.1,0.2,110.1]
+            let r = o.s9
+            assert.strictEqual(r.core, 2)
+            assert.notStrictEqual(r.outs[0], r.outs[1], '鑑別前提: 兩組之適應值不同')
+            assert.deepStrictEqual(r.outs, [r.outs[0], r.outs[1], r.outs[0], r.outs[1]])
+        })
+
+        it('WS-PF-01 只記憶各元素皆為number之陣列: 含非number元素者照常評估(不與數值相同之組混用)', function() {
+            //序列A(數值), As, As(A之各元素改為數字字串)
+            let r = o.s10
+            assert.strictEqual(r.core, 3)
+        })
+
+        it('WS-PF-03 既有較佳者(同口徑)讀一次後, 不較佳之新值不再讀檔; 較佳者讀檔並覆寫', function() {
+            //既有60%; 序列A 20%(讀檔), B 30%(免讀), C 65%(讀檔、覆寫), D 40%(免讀), E 65%(與已知之值相等, 不較佳, 免讀)
+            let r = o.s8a
+            assert.strictEqual(r.core, 5)
+            assert.strictEqual(r.read, 2)
+            assert.strictEqual(r.write, 1)
+            assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['65.00%'])
+        })
+
+        it('WS-PF-03 既有檔之時間口徑不同者照舊覆寫(不記其值為下界), 其後依本次寫入之值比較', function() {
+            //既有span 90%; 序列A 20%(讀檔、口徑不同而覆寫), B 10%(依本次寫入之20%, 免讀)
+            let r = o.s8b
+            assert.strictEqual(r.read, 1)
+            assert.strictEqual(r.write, 1)
+            let cs = Object.values(r.files)
+            assert.strictEqual(cs.length, 1)
+            assert.strictEqual(cs[0].summary.rEquivalentCumuProfitOrLossFinalNormYear, '20.00%')
+            assert.ok(!('timeBasis' in cs[0].settings), '以本次口徑覆寫')
+        })
+
+        it('WS-PF-03 既有檔之時間口徑不同而本次未寫該檔(存檔前重跑換檔名)者, 其值不作下界: 其後照常讀檔而覆寫', function() {
+            //既有span 90%(級距12); 序列A(核心級距12之30%、重跑級距11之33%: 寫級距11), B(級距12之20%: 再讀原檔名、口徑不同而覆寫)
+            let r = o.s8e
+            assert.strictEqual(r.r, 'resolved')
+            assert.strictEqual(r.write, 2)
+            assert.strictEqual(r.read, 3, '原檔名讀兩次、級距11之檔名讀一次(無舊檔)')
+            let vs = Object.values(r.files).map((c) => [c.levelNumTrade, c.summary.rEquivalentCumuProfitOrLossFinalNormYear, 'timeBasis' in c.settings])
+            assert.deepStrictEqual(vs.sort(), [[11, '33.00%', false], [12, '20.00%', false]])
+        })
+
+        it('WS-PF-03 本次寫入之值不可解讀者不作下界: 其後照常讀檔而拒寫(E_PARSE)', function() {
+            let r = o.s8c
+            assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files')
+            assert.strictEqual(r.code, 'E_PARSE')
+            assert.strictEqual(r.core, 2)
+            assert.strictEqual(r.write, 1)
+        })
+
+        it('WS-PF-03 摘要帶toJSON者(寫出之值與記憶體內不同): 下界取寫出之值, 較佳者讀檔覆寫', function() {
+            //A記憶體內50%而寫出10%; B 20%: 讀得10%而覆寫
+            let r = o.s8d
+            assert.strictEqual(r.read, 2)
+            assert.strictEqual(r.write, 2)
+            assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['20.00%'])
+        })
+
+        it('WS-PF-03 本次已記之檔其後寫出之值不同(摘要帶toJSON): 下界改為寫出之值, 其後依之讀檔覆寫', function() {
+            //A 20%寫入; B記憶體內50%而寫出10%; C 15%: 讀得10%而覆寫(沿用A之20%為下界則誤判不覆寫)
+            let r = o.s8h
+            assert.strictEqual(r.r, 'resolved')
+            assert.strictEqual(r.write, 3)
+            assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['15.00%'])
+        })
+
+        it('WS-PF-03 本次已記之檔其後寫出之值不可解讀者刪除先前之記錄: 其後照常讀檔而拒寫(E_PARSE)', function() {
+            //A 20%寫入; B記憶體內30%而寫出之summary無該欄; C 15%: 讀檔而拒寫(沿用A之20%為下界則誤判不覆寫而照常resolve)
+            let r = o.s8i
+            assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files')
+            assert.strictEqual(r.code, 'E_PARSE')
+            assert.deepStrictEqual(r.written, ['20.00%', null], '鑑別前提: A寫出20%、B寫出之summary無該欄')
+        })
+
+        it('WS-PF-03 下界取自實際寫出之內容: 該欄為逐次讀取回不同值之存取器, 其後同檔名之較佳者照常覆寫', function() {
+            //A寫出10%(寫出後再讀得50%); B 20%: 較寫出之10%佳, 讀檔覆寫為20%
+            let r = o.s8j
+            assert.strictEqual(r.r, 'resolved')
+            assert.deepStrictEqual(r.written, ['10.00%', '20.00%'], 'A寫出10%、B覆寫為20%')
+            assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['20.00%'])
+        })
+
+        it('WS-PF-03 寫出之summary不含該欄者(欄位為原型之存取器, 或自有但不可列舉)不作下界: 其後照常讀檔而拒寫(E_PARSE)', function() {
+            //A記憶體內50%而寫出之summary無該欄; B 20%: 讀檔得無該欄而拒寫
+            for (let tag of ['s8f', 's8g']) {
+                let r = o[tag]
+                assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files', tag)
+                assert.strictEqual(r.code, 'E_PARSE', tag)
+                assert.strictEqual(r.write, 1, tag)
+                assert.strictEqual(r.read, 2, `${tag} B須讀檔`)
+                assert.deepStrictEqual(Object.values(r.files).map((c) => 'rEquivalentCumuProfitOrLossFinalNormYear' in c.summary), [false], `${tag} 鑑別前提: 寫出之summary無該欄`)
+            }
+        })
+
+        it('WS-PF-07 opt之各鍵只讀取一次: 傳給最佳化函數之鍵(順序、Symbol鍵)同{ ...opt }且值為讀得者; 不可列舉之鍵不讀不傳, 繼承之鍵照常讀取而不傳', function() {
+            let r = o.s11
+            assert.deepStrictEqual(r.keysGot, r.keysWant)
+            assert.ok(r.keysWant.includes('Symbol(sym11)'), '鑑別前提: 含Symbol鍵')
+            assert.ok(!r.keysGot.includes('hidden') && !r.keysGot.includes('uIni'))
+            assert.deepStrictEqual(r.sameValues.filter(([, same]) => !same), [], '值須為首次讀得者')
+            assert.deepStrictEqual(Object.entries(r.nRead).filter(([, n]) => n !== 1), [], '每鍵只讀一次')
+            assert.strictEqual(r.nRead.hidden, undefined, '不可列舉之鍵不讀取')
+            assert.strictEqual(r.nRead.uIni, 1, '繼承之鍵照常讀取')
+            assert.deepStrictEqual(r.uIniOfFile, [700], '繼承之uIni仍生效')
+        })
+
+    })
+
+    describe('WS-PF-04 求解時間只在寫檔時取; WS-PF-05 日誌摘要只在useShowLog時組', function() {
+
+        let keys = ['btc_4hr_ma_1day']
+        let d = null
+
+        before(function() {
+            d = buildFdData(fdTmp, 'pf45', keys, { n: 20 })
+        })
+
+        it('WS-PF-04 ott()(取現在)之呼叫次數等於寫入策略檔之次數, 落地之solve.timeSolved為其值', async function() {
+            this.timeout(120000)
+            let fdData = path.resolve(fdTmp, 'pf45', 'st-ott')
+            let nOtt = 0
+            let ottFix = (input) => {
+                if (input === undefined || input === null) {
+                    nOtt++
+                    return ott('2031-02-28T23:59:59')
+                }
+                return ott(input)
+            }
+            //替身核心: 門檻大於0者交易30次(級距12)、小於0者10次(級距11), 等效年化隨門檻而異(同檔名之較佳者覆寫)
+            let core = async ({ strategy }) => {
+                let c = strategy.conds[0]
+                let th = c.sym === '>' ? c.th : -c.th
+                return { summary: { numTrade: th >= 0 ? 30 : 10, rWin: '60.00%', uEquityFinal: 1200, rEquivalentCumuProfitOrLossFinalNormYear: `${(20 + th * 10).toFixed(2)}%` } }
+            }
+            let nWrite = 0
+            let m = await withFs({
+                renameSync: (orig) => function (a, b, ...args) {
+                    if (isUnder(b, fdData) && String(b).endsWith('.json')) {
+                        nWrite++
+                    }
+                    return orig.call(this, a, b, ...args)
+                },
+            }, () => estimKeys(ottFix, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, funRunStrategyCustom: core, random: mulberry32(7) }))
+            assert.ok(nWrite >= 2, `鑑別前提: 寫檔至少2次(實得${nWrite})`)
+            assert.ok(m.stopExecutions > nWrite, `鑑別前提: 評估次數${m.stopExecutions}大於寫檔次數${nWrite}`)
+            assert.strictEqual(nOtt, nWrite)
+            let ss = readStrategies(fdData, { readContent: true })
+            assert.ok(ss.length >= 1)
+            ss.forEach((s) => {
+                assert.strictEqual(s.data.solve.timeSolved, '2031-02-28T23:59:59')
+                assert.strictEqual(Object.keys(s.data.solve).pop(), 'timeSolved', 'timeSolved為solve之末鍵(同既有)')
+            })
+        })
+
+        it('WS-PF-05 useShowLog非true時不讀摘要中只供日誌之欄位; 為true時照常讀取並記入日誌', async function() {
+            this.timeout(120000)
+            let fields = ['rSharpe', 'rDrawdownMax', 'rTradeAllMax', 'rCumuProfitOrLossFinal', 'rEquivalentCumuProfitOrLossFinal']
+            let nGet = 0
+            let core = async () => {
+                let s = { numTrade: 30, rWin: '60.00%', uEquityFinal: 1200, rEquivalentCumuProfitOrLossFinalNormYear: '20.00%' }
+                for (let f of fields) {
+                    Object.defineProperty(s, f, {
+                        enumerable: true,
+                        get() {
+                            nGet++
+                            return '1.00%'
+                        },
+                    })
+                }
+                return { summary: s }
+            }
+            //thNumTrade極大使不寫檔(寫檔之序列化會讀全部欄位)
+            let run = async (tag, useShowLog) => {
+                nGet = 0
+                let logs = []
+                let logOrig = console.log
+                console.log = (...args) => {
+                    logs.push(args)
+                }
+                try {
+                    await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, path.resolve(fdTmp, 'pf45', tag), { ...optQuick, thNumTrade: 1e9, funRunStrategyCustom: core, useShowLog })
+                }
+                finally {
+                    console.log = logOrig
+                }
+                return { nGet, logs }
+            }
+            let on = await run('st-log-on', true)
+            assert.ok(on.nGet > 0, '鑑別前提: useShowLog為true時讀取')
+            assert.ok(on.logs.some((a) => a[1] === '更新最佳解' && a[2]['夏普值'] === '' && a[2]['最大回撤率'] === '1.00%'), '日誌摘要照記')
+            //useShowLog之判斷同日誌(真值即記, 同既有): 非布林之真值亦組摘要
+            let on1 = await run('st-log-on-1', 1)
+            assert.ok(on1.logs.some((a) => a[1] === '更新最佳解' && a[2] !== null && a[2]['最大回撤率'] === '1.00%'), 'useShowLog=1')
+            for (let v of [false, undefined, null, 0]) {
+                let off = await run(`st-log-off-${String(v)}`, v)
+                assert.strictEqual(off.nGet, 0, `useShowLog=${String(v)}`)
+                assert.strictEqual(off.logs.length, 0)
+            }
+        })
+
+    })
+
+    describe('WS-PF-06 預建之序列提供者opt.provideData', function() {
+
+        let keys = ['btc_4hr_ma_1day']
+        let d = null
+        let fdEmptyOhlc = null
+        let fdEmptyParam = null
+        let fdSeries = null
+
+        before(function() {
+            d = buildFdData(fdTmp, 'pd', keys, { n: 20 })
+            fdSeries = [d.fdOhlc, d.fdParam]
+            fdEmptyOhlc = path.resolve(fdTmp, 'pd-empty', 'ohlc')
+            fdEmptyParam = path.resolve(fdTmp, 'pd-empty', 'param')
+            fs.mkdirSync(fdEmptyOhlc, { recursive: true })
+            fs.mkdirSync(fdEmptyParam, { recursive: true })
+        })
+
+        //spyOf, 包住真實提供者之替身(以this取內部之提供者; 記錄建構函數之引數)
+        let spyOf = () => {
+            return {
+                inner: dataProvide(d.fdOhlc, d.fdParam),
+                args: [],
+                async buildGetTimeSeriesByTimeRange(timeStart, timeEnd) {
+                    this.args.push([timeStart, timeEnd])
+                    return this.inner.buildGetTimeSeriesByTimeRange(timeStart, timeEnd)
+                },
+            }
+        }
+
+        //call, 官方回測(不給自訂核心)、固定亂數
+        let call = (tag, fdOhlc, fdParam, extra = {}) => {
+            let fdData = path.resolve(fdTmp, 'pd', tag)
+            return estimKeys(ott, name, symbol, interval, fdOhlc, fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, random: mulberry32(11), ...extra })
+                .then((m) => ({ m, files: filesOf(fdData) }))
+        }
+
+        it('給予時以之取本次時間窗之序列查詢函數(this為提供者), 不再讀fdOhlc、fdParam: 序列夾為空亦與未給而讀真實序列夾者之求解結果與策略檔相同', async function() {
+            this.timeout(120000)
+            let ref = await call('ref', d.fdOhlc, d.fdParam)
+            assert.ok(ref.files.length >= 1, '鑑別前提: 未給者寫出策略檔')
+            let pv = spyOf()
+            let got = await call('given', fdEmptyOhlc, fdEmptyParam, { provideData: pv })
+            assert.deepStrictEqual(pv.args, [[d.timeStart, d.timeEnd]], '建構函數只呼叫一次, 引數為本次之時間窗')
+            assert.deepStrictEqual(got.m.bestSolution, ref.m.bestSolution)
+            assert.strictEqual(got.m.stopExecutions, ref.m.stopExecutions)
+            assert.deepStrictEqual(got.files, ref.files)
+        })
+
+        it('同一行程內多次呼叫共用同一提供者: 第2次呼叫不再讀序列檔(未給者每次皆讀)', async function() {
+            this.timeout(120000)
+            let pv = dataProvide(d.fdOhlc, d.fdParam)
+            let r1 = await countReads(fdSeries, () => call('share-1', d.fdOhlc, d.fdParam, { provideData: pv }))
+            let r2 = await countReads(fdSeries, () => call('share-2', d.fdOhlc, d.fdParam, { provideData: pv }))
+            let r3 = await countReads(fdSeries, () => call('share-3', d.fdOhlc, d.fdParam))
+            assert.ok(r1.n > 0, '鑑別前提: 首次讀取')
+            assert.ok(r3.n > 0, '鑑別前提: 未給者讀取')
+            assert.strictEqual(r2.n, 0, '共用之提供者不再讀檔')
+            assert.deepStrictEqual(r2.r.files, r1.r.files)
+            assert.deepStrictEqual(r3.r.files, r1.r.files)
+        })
+
+        it('null或undefined視為未給(同既有, 以fdOhlc、fdParam自建)', async function() {
+            this.timeout(120000)
+            let ref = await call('nil-ref', d.fdOhlc, d.fdParam)
+            for (let v of [null, undefined]) {
+                let got = await call(`nil-${String(v)}`, d.fdOhlc, d.fdParam, { provideData: v })
+                assert.deepStrictEqual(got.files, ref.files, String(v))
+            }
+        })
+
+        it('給予而無效(非物件、無建構函數、讀取拋錯)即reject固定訊息(不含輸入值), 先於建立fdData與載入數據', async function() {
+            this.timeout(60000)
+            let revoked = Proxy.revocable({}, {})
+            revoked.revoke()
+            let bads = [
+                ['空物件', {}],
+                ['建構函數為字串', { buildGetTimeSeriesByTimeRange: 'PROBE_str' }],
+                ['建構函數為null', { buildGetTimeSeriesByTimeRange: null }],
+                ['建構函數為物件', { buildGetTimeSeriesByTimeRange: { PROBE: 1 } }],
+                ['字串', 'PROBE_s'],
+                ['空字串', ''],
+                ['數字0', 0],
+                ['數字1', 1],
+                ['NaN', NaN],
+                ['true', true],
+                ['false', false],
+                ['陣列', [() => null]],
+                ['陣列(帶建構函數)', Object.assign([], { buildGetTimeSeriesByTimeRange: () => () => null })],
+                ['函數', function buildGetTimeSeriesByTimeRange() {}],
+                ['函數(帶建構函數)', Object.assign(function () {}, { buildGetTimeSeriesByTimeRange: () => () => null })],
+                ['Map', new Map([['buildGetTimeSeriesByTimeRange', () => null]])],
+                ['存取器拋錯', {
+                    get buildGetTimeSeriesByTimeRange() {
+                        throw new Error('PROBE_get')
+                    },
+                }],
+                ['已撤銷之Proxy', revoked.proxy],
+                ['get陷阱拋錯', new Proxy({}, {
+                    get() {
+                        throw new Error('PROBE_trap')
+                    },
+                })],
+            ]
+            for (let [tag, v] of bads) {
+                let fdData = path.resolve(fdTmp, 'pd', `bad-${bads.findIndex((b) => b[0] === tag)}`)
+                let { n, r } = await countReads(fdSeries, async () => {
+                    try {
+                        await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, provideData: v })
+                        return null
+                    }
+                    catch (err) {
+                        return err
+                    }
+                })
+                assert.ok(r !== null, `${tag} 應reject`)
+                assert.strictEqual(r.message, MSG_PD, tag)
+                assert.ok(!r.message.includes('PROBE'), tag)
+                assert.ok(!fs.existsSync(fdData), `${tag} 不建立fdData`)
+                assert.strictEqual(n, 0, `${tag} 不讀序列檔`)
+            }
+            //opt之provideData存取器拋錯同無效
+            let optThrow = { ...optQuick }
+            Object.defineProperty(optThrow, 'provideData', {
+                enumerable: true,
+                get() {
+                    throw new Error('PROBE_opt')
+                },
+            })
+            let fdData = path.resolve(fdTmp, 'pd', 'bad-opt')
+            await assert.rejects(estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, optThrow), (err) => err.message === MSG_PD)
+            assert.ok(!fs.existsSync(fdData))
+        })
+
+        it('建構函數之回傳(或resolve)非函數者reject同一訊息, 不寫任何策略檔; 建構函數拋錯者原樣上拋', async function() {
+            this.timeout(60000)
+            let rets = [['null', null], ['undefined', undefined], ['字串', 'PROBE_f'], ['物件', {}], ['數字', 1]]
+            for (let [tag, v] of rets) {
+                for (let isAsync of [false, true]) {
+                    let fdData = path.resolve(fdTmp, 'pd', `ret-${tag}-${isAsync}`)
+                    let pv = { buildGetTimeSeriesByTimeRange: isAsync ? async () => v : () => v }
+                    await assert.rejects(estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, provideData: pv }), (err) => err.message === MSG_PD, `${tag} ${isAsync}`)
+                    assert.deepStrictEqual(readStrategies(fdData), [], `${tag} ${isAsync} 不寫策略檔`)
+                }
+            }
+            let errBuild = new Error('PROBE_build')
+            let pvThrow = {
+                buildGetTimeSeriesByTimeRange: async () => {
+                    throw errBuild
+                },
+            }
+            await assert.rejects(estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, path.resolve(fdTmp, 'pd', 'ret-throw'), { ...optQuick, provideData: pvThrow }), (err) => err === errBuild)
+        })
+
+        it('建構函數於檢測時讀取一次, 其後呼叫者即檢測之值(存取器第2次起回傳非函數亦照常求解, 結果與未給者相同)', async function() {
+            this.timeout(120000)
+            let ref = await call('once-ref', d.fdOhlc, d.fdParam)
+            let inner = dataProvide(d.fdOhlc, d.fdParam)
+            let nGet = 0
+            let pv = {
+                get buildGetTimeSeriesByTimeRange() {
+                    nGet++
+                    return nGet === 1 ? (timeStart, timeEnd) => inner.buildGetTimeSeriesByTimeRange(timeStart, timeEnd) : 'PROBE_second'
+                },
+            }
+            let got = await call('once', fdEmptyOhlc, fdEmptyParam, { provideData: pv })
+            assert.strictEqual(nGet, 1, '建構函數只讀取一次')
+            assert.deepStrictEqual(got.m.bestSolution, ref.m.bestSolution)
+            assert.deepStrictEqual(got.files, ref.files)
+        })
+
+        it('WS-PF-07 opt為存取器者(真實最佳化函數): 每鍵只讀取一次, 求解結果與策略檔同一般物件之opt', async function() {
+            this.timeout(120000)
+            let ref = await call('get-ref', d.fdOhlc, d.fdParam)
+            let nRead = {}
+            let pv = dataProvide(d.fdOhlc, d.fdParam)
+            let opt = {}
+            for (let [k, v] of Object.entries({ ...optQuick, random: mulberry32(11), provideData: pv })) {
+                Object.defineProperty(opt, k, {
+                    enumerable: true,
+                    get() {
+                        nRead[k] = (nRead[k] || 0) + 1
+                        return nRead[k] === 1 ? v : `second:${k}`
+                    },
+                })
+            }
+            let fdData = path.resolve(fdTmp, 'pd', 'get-once')
+            let m = await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, opt)
+            assert.deepStrictEqual(Object.entries(nRead).filter(([, n]) => n !== 1), [])
+            assert.ok(Object.keys(nRead).length >= Object.keys(optQuick).length + 2, '鑑別前提: 全部之鍵皆經讀取')
+            assert.deepStrictEqual(m.bestSolution, ref.m.bestSolution)
+            assert.strictEqual(m.stopExecutions, ref.m.stopExecutions)
+            assert.deepStrictEqual(filesOf(fdData), ref.files)
+        })
+
+        it('經estimFinder原樣傳遞至estimKeys', async function() {
+            this.timeout(120000)
+            let pv = spyOf()
+            let fdData = path.resolve(fdTmp, 'pd', 'finder')
+            await estimFinder(ott, name, symbol, interval, d.fdOhlc, d.fdParam, fdData, { ...optQuick, mode: 'long', comps: '1,0,0', timeStart: d.timeStart, timeEnd: d.timeEnd, provideData: pv })
+            assert.deepStrictEqual(pv.args, [[d.timeStart, d.timeEnd]])
+            assert.ok(readStrategies(fdData).length >= 1)
+        })
+
+    })
+
+})

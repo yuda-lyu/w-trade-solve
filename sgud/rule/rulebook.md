@@ -2,7 +2,7 @@
 
 本檔為套件設計與開發階段之規則帳本(藍圖),為要求程式碼須長成什麼樣,或由規格產出之測試(項目/說明/流程)有哪些,包含軸、單一擁有者、已知限制、破壞性變更紀錄,以及對應是哪些測試檔案或指令等,由agent自行編列、擴充與維護.當前已做到哪些記於`sgud/state/state.md`.過長時依類型拆為`rulebook_<類型>.md`,本檔只留索引.
 
-> 規則編號:本套件於 2.0.39 尚無編號慣例,自「研究用本金與基礎單位」起以 `WS-BU-<兩位數>` 編列(BU = base unit);後續新類型另立前綴:`WS-GL-<兩位數>`(GL = grid & level,條件門檻之格點與交易次數之級距)、`WS-KN-<兩位數>`(KN = key name,鍵名與期別)、`WS-TB-<兩位數>`(TB = time basis,每根 K 線之秒數與時間口徑)、`WS-TP-<兩位數>`(TP = take profit & stop loss,止盈止損候選)、`WS-FL-<兩位數>`(FL = folder level,列舉層數)、`WS-FW-<兩位數>`(FW = file write,策略資料夾之建立與策略檔寫入)、`WS-DT-<兩位數>`(DT = date & time,日期與時間之處理).路徑為套件根相對路徑;測試以 `npm test`(mocha `--parallel`).
+> 規則編號:本套件於 2.0.39 尚無編號慣例,自「研究用本金與基礎單位」起以 `WS-BU-<兩位數>` 編列(BU = base unit);後續新類型另立前綴:`WS-GL-<兩位數>`(GL = grid & level,條件門檻之格點與交易次數之級距)、`WS-KN-<兩位數>`(KN = key name,鍵名與期別)、`WS-TB-<兩位數>`(TB = time basis,每根 K 線之秒數與時間口徑)、`WS-TP-<兩位數>`(TP = take profit & stop loss,止盈止損候選)、`WS-FL-<兩位數>`(FL = folder level,列舉層數)、`WS-FW-<兩位數>`(FW = file write,策略資料夾之建立與策略檔寫入)、`WS-DT-<兩位數>`(DT = date & time,日期與時間之處理)、`WS-PF-<兩位數>`(PF = performance,求解之效能).路徑為套件根相對路徑;測試以 `npm test`(mocha `--parallel`).
 
 ## 索引
 
@@ -17,6 +17,7 @@
 | 列舉層數(呼叫 wsemi 列舉函數須明給層數;`readStrategies`) | WS-FL-01 | 本檔 §8 |
 | 策略資料夾之建立、策略檔寫入與讀舊檔(寫入失敗不靜默、暫存檔改名、`fdData` 之 NUL、讀取端略過暫存檔、舊檔讀不出拒寫、策略夾不得為連結) | WS-FW-01 ~ WS-FW-07 | 本檔 §9 |
 | 日期與時間之處理(日期函數取自 wsemi、台北「現在」字串、`solve.timeSolved`、時區時間函數不自留複本、回測套件移除 `ott` 參數) | WS-DT-01 ~ WS-DT-05 | 本檔 §10 |
+| 求解之效能(重複之設計變數組不再評估、覆寫前比較之下界、求解時間與日誌摘要只在需要時取、預建之序列提供者 `opt.provideData`、`opt` 每鍵只讀一次) | WS-PF-01 ~ WS-PF-07 | 本檔 §11 |
 
 ## 1. 研究用本金與基礎單位(`opt.uIni`、`opt.unit`)
 
@@ -66,6 +67,10 @@
 | `unit-hostTz`(新增,7 案) | WS-DT-04:UTC、Asia/Taipei、America/New_York 之子行程以固定「現在」(台北 2025-03-09T02:30:00,紐約之日光節約空窗)、固定亂數各跑 `estimKeys`(30 分鐘 K 線 96 根,首末標籤 2025-03-09T02:30 與 03-11T02:00;`'open'` 之回測天數 1、`'span'` 為 2);各主機之 `ott()`、`ott(空窗標籤)` 與其 `utc()` 為台北時刻;`solve.timeSolved`、`summary.timeTest`、`summary.btDays` 為台北牆鐘之值;三主機之求解結果(含 `stopMode`、`stopExecutions`)與策略檔原文逐字相同.子行程先清除策略夾,前次殘留之檔不得充當本次寫出 |
 | `test/tools/hostTzRun.mjs`(新增,非測試檔) | `unit-hostTz` 之子行程 |
 | `unit-estimKeys`〈求解時間solve.timeSolved〉(新增 1 案) | WS-DT-03:注入之 `ott()` 回傳固定時刻(2031 年)之非台北時區物件(UTC)時,落地之 `solve.timeSolved` 即其 `YYYY-MM-DDTHH:mm:ss`(不另轉時區、不另取現在) |
+| `unit-estimKeys`〈注入後求解全程改用自訂函數…〉(改 1 案) | WS-PF-02:自訂核心之呼叫次數 = 相異策略數(以 `conds` 與 `settings` 計),且 ≤ 最佳化函數之評估次數(`stopExecutions`);原斷言「呼叫次數 = `stopExecutions`」為改前之行為 |
+| `unit-estimKeysPerf`(新增,31 案,含鉤子前提 1 案) | WS-PF-01 ~ 03(子行程以解析鉤子把 `w-optimization/src/omlPSO.mjs` 換成依序評估指定設計變數組之替身;各情境另以類陣列物件〔非陣列,不記憶〕送入同一序列作「每次皆評估」之對照,回傳值、日誌、策略檔與之相同;以 `fs.readFileSync`／`fs.renameSync` 計策略檔之讀寫次數):未達門檻之重複、達門檻且已知不覆寫之重複(日誌序號與摘要)、重跑寫入較低值後之重複(序列 A,A,B 與 A,B,A)、重跑換檔名而原檔名之值未知、回傳核心之適應值(非重跑者)、記憶只在同一次呼叫內、`-0` 與 `0`、串接單射(`[0.1,0.21,10.1]` 與 `[0.1,0.2,110.1]`)、含非 number 元素者不記憶;下界:同口徑既有較佳者(含與已知值相等者免讀)、口徑不同者照舊覆寫(含本次未寫該檔者其值不作下界)、寫入之值不可解讀(`E_PARSE`)、摘要帶 `toJSON`(下界取寫出之值,含先前已記者改記)、該欄逐次讀取回不同值(下界取寫出之值,較佳者照常覆寫)、寫出之摘要不含該欄(原型之存取器、自有但不可列舉;含先前已記者刪除)者照常讀檔而拒寫。WS-PF-07 `opt` 各鍵為存取器時各讀一次、傳給最佳化函數者之鍵與順序(含 `Symbol` 鍵)同 `{ ...opt }`、值為首次讀得者(替身最佳化函數記錄其收到之 `opt`;另以真實最佳化函數核對結果與一般物件者相同)。WS-PF-04 `ott()`(取現在)之呼叫次數 = 寫檔次數(固定亂數)、`timeSolved` 為 `solve` 之末鍵。WS-PF-05 摘要之只供日誌之欄位以存取器計次:`useShowLog` 為 `false`／`undefined`／`null`／`0` 時 0 次,`true` 與 `1` 時照常組摘要並記日誌。WS-PF-06 給 `provideData`(以 `this` 取內部提供者之替身)而序列夾為空,與未給者之 `bestSolution`、`stopExecutions`、策略檔相同、建構函數只呼叫一次且引數為本次之時間窗;共用同一提供者之第 2 次呼叫不讀序列檔;`null`／`undefined` 同未給;無效 19 種(含帶建構函數之陣列與函數、存取器拋錯、已撤銷之 Proxy、`get` 陷阱拋錯)與 `opt` 之存取器拋錯皆 reject 固定訊息(不含輸入值)、不建 `fdData`、不讀序列檔;建構函數之回傳非函數(5 種 × 同步／非同步)reject 同一訊息且不寫策略檔,建構函數拋錯者原樣上拋;經 `estimFinder` 傳遞 |
+| `test/tools/evalSeqHook.mjs`、`test/tools/evalSeqRun.mjs`(新增,非測試檔) | `unit-estimKeysPerf` 之子行程:前者為解析鉤子(替身最佳化函數自 `globalThis.__evalSeq` 依序以 `await` 評估,收到之 `opt` 記於 `globalThis.__evalOpt`),後者執行各情境並以最後一行 JSON 輸出 |
+| `test/tools/abSolve.mjs`、`test/tools/abSolveSide.mjs`(新增,非測試檔,不入全套) | 求解結果之前後對拍(WS-PF 之「逐位相同」):`node test/tools/abSolve.mjs <舊src夾> <新src夾> <工作夾> [--provide] [--selftest]`;9 情境(RGA 預設、加速核心+存檔前重跑、DE 格點、PSO 基礎單位與時間口徑、同夾連續兩次含口徑覆寫、重跑換檔名、ACO、`estimFinder`——以上皆 `useShowLog:true`;另 RGA 官方回測 `useShowLog:false` 同夾兩次),比回傳值、日誌與整個輸出樹(只遮 `solve.timeSolved`、`summary.timeTest`);`--provide` 另比給 `opt.provideData` 與不給;`--selftest` 驗比對器(多一檔、少一檔、改一個數字、改一行日誌判不同,只改時刻欄判相同);離開碼 0 相同、1 有差異、2 執行失敗.修改 `estimKeys` 之求解流程後須跑 |
 
 單檔指令:`npx mocha test/unit-estimKeysBaseUnit.test.mjs --no-parallel --timeout 180000`(`unit-estimKeysGridLevel`、`unit-estimKeysTimeBasis`、`unit-estimKeysGuard`、`unit-ott`、`unit-hostTz` 同式);全套:`npm test`.
 
@@ -170,7 +175,7 @@
 需求出處:使用端裁示(日期處理優先用 wsemi 之日期函數,不在各套件自寫曆法運算;時區時間函數只留一份,放在回測套件).上游規格:`dspec`〈自有套件之共用依賴宣告〉二、〈函數歸屬與數值計算來源〉一;專案原則 14(自有套件不留舊寫法)、18(同類函數歸一處).
 
 - **WS-DT-01 日期運算取自 wsemi**:`src/` 不自寫曆法運算(加減日月年、月末、日期有效性、日期區間列舉);需要時用 wsemi 之日期函數.`src/` 不直接 `import dayjs`(含外掛);`package.json` 不宣告 `dayjs`.
-  - 盤點:`git grep -n -E "from 'dayjs|new Date|Date\.(now|UTC|parse)|\.format\(|\.add\(|\.subtract\(|\.diff\(|\.startOf|\.endOf|toISOString|getTime\(|getFullYear|getMonth|getDate\(|genClockTZ" -- src`.站點全集(2026-12-04):只有 `src/estimKeys.mjs` 之 `timeSolved: ott().format(…)`(WS-DT-03,保留).`src/` 無日期之加減、比較、解析與有效性判定(`timeStart`、`timeEnd` 只驗為非空字串後原樣交資料提供端).`git grep -n "dayjs" -- src package.json` 之匯入須無命中.
+  - 盤點:`git grep -n -E "from 'dayjs|new Date|Date\.(now|UTC|parse)|\.format\(|\.add\(|\.subtract\(|\.diff\(|\.startOf|\.endOf|toISOString|getTime\(|getFullYear|getMonth|getDate\(|genClockTZ" -- src`.站點全集(2026-12-06):只有 `src/estimKeys.mjs` 寫檔前之 `res.solve.timeSolved = ott().format(…)`(WS-DT-03,保留;自 WS-PF-04 起由 `genRes` 移至寫檔前).`src/` 無日期之加減、比較、解析與有效性判定(`timeStart`、`timeEnd` 只驗為非空字串後原樣交資料提供端).`git grep -n "dayjs" -- src package.json` 之匯入須無命中.
   - 非 `src/`:`test/`、`g.mjs` 與 README 範例以 `Date.UTC` + 毫秒間隔產生示範 K 線時間(合成數據,非曆法運算),不在此規則.
 - **WS-DT-02 台北「現在」字串由回測套件提供**:本套件不再提供 `nowTpeStr`、`nowTpeStrp`;使用端改由 `w-trade-backtest/src/ott.mjs` 取用(同名).`unit-ott` 為對該相依之契約測試(六個主機時區之子行程,結果皆為台北時間).
   - 測試:`unit-ott`.
@@ -184,3 +189,27 @@
   - 盤點:`git grep -n -E "(calcOrdersSummary|calcOrdersSummarySimple|buildStrategyFastSession|calcBtDays|calcDayHoldSpan)\(ott" -- src test toolg g.mjs README.md`(README 之 Breaking changes 對舊呼叫之描述除外,應無其他命中).
   - 測試:`unit-estimKeysBaseUnit`〈S8〉、`unit-estimKeysTimeBasis`〈WS-TB-05〉(舊呼叫於 1.1.71 拋 `invalid opt: must be an object`).
 - **破壞性變更**(2026-12-04,兩次):①`nowTpeStr`、`nowTpeStrp` 於主機時區之空窗改為正確之台北時間(已隨 2.0.73 之 `src` 發布);②刪 `src/ott.mjs`,改由 `w-trade-backtest/src/ott.mjs` 取用:台北標籤(1980 ~ 2099 之秒/毫秒/日字串、毫秒數、`Date`、現在)於任何主機時區之結果 = 舊版於台北主機之結果(對拍 15,304 輸入 × 8 欄、402 瞬時,0 差);舊版於紐約主機之 12 個輸入與 1 個「現在」為改前之主機缺陷;其他輸入(帶偏移、不存在之日期、其他寫法、0000 ~ 0099、台北歷史夏令時間重疊)之行為改為回測套件之定義,見 README〈Breaking changes〉.
+
+## 11. 求解之效能
+
+需求出處:使用端之求解效能調研(Gitea #311):一次 `estimKeys` 內最佳化函數送入之設計變數組多為重複;每次呼叫重建序列提供者而重讀全部序列檔;每次評估皆取求解時間並組日誌摘要;要求求解結果(策略檔、回傳值、日誌)與改前逐位相同.上游規格:`dspec` 〈輸入參數之檢測機制〉§11(決定資料口徑之 opt 給了而無效即拒)、V11(只讀一次、讀取拋錯同無效)、V17(檢測先於副作用)、V19、V20.
+
+- **WS-PF-01 記憶之範圍與鍵**:只在同一次 `estimKeys` 呼叫內(`memoFit` 為該次呼叫之區域變數,呼叫結束即釋放;不跨呼叫、不跨行程),以最佳化函數送入之設計變數組為鍵:須為陣列且各元素皆為 `number`(`typeof`),否則不記憶、照常評估(同既有);鍵為各元素之 `String`(最短可還原之十進位寫法,相異之雙精度值必得相異之字串;`-0` 另記為 `'-0'`)以逗號串接(數字之字串不含逗號,故為單射).評估完成才記(拋錯者不記).
+  - 前提:評估核心(`runStrategy` 或 `opt.funRunStrategyCustom`)為策略之決定性函數.同一設計變數組 ⇒ 同一 `strategy`(`conds` 與 `settings` 由設計變數與本次之選項決定)⇒ 同一摘要、適應值、`tkid` 與檔名;檔名為 `md5(coin:interval:tid:級距@下界)` 之函數,`tid` 與下界於同一次呼叫內固定,故同檔名 ⇔ 同 `tkid`.
+  - 不保證者:注入之核心帶隨機或依呼叫次數而變者,重複之組不再評估.適應函數假設依序呼叫(w-optimization 之各演算法以 `await` 依序呼叫,不並行).
+- **WS-PF-02 重複之組之處置**:每組記 `{ fitness(評估核心之適應值,存檔前重跑不改之), pass(是否滿足入庫三門檻), fp(依評估核心之摘要所得之策略檔路徑), rNew(核心之等效年化), brief(日誌摘要) }`.重複時:①未達門檻 ⇒ 直接回傳 `fitness`(既有流程:不讀寫檔、回傳核心之適應值);②達門檻,且本次已知 `fp` 之值(WS-PF-03)而 `rNew` 不高於之 ⇒ 既有之 `checkSavable(fp)` 必回 `false`(不重跑、不寫檔、回傳核心之適應值),故直接回傳 `fitness`,`useShowLog` 時照記 `可用參數組` 之日誌(序號為本次之 `ifun`,摘要同首次);③其餘(`fp` 之值未知,或 `rNew` 高於已知值)照常評估(含存檔前重跑與寫檔,同既有).`ifun` 照常遞增(日誌序號同既有);重複之組之核心適應值不小於 `fitnessMin`(首次評估時已計入),既有亦不更新最佳解、不記 `更新最佳解`,故不變.
+  - 為何逐位相同:直接回傳者只發生在既有流程不寫檔之情形 ⇒ 寫檔次數(與 wsemi 暫存檔名所耗之 `Math.random`)、策略檔、各次回傳之適應值、日誌之行與次序、最佳化函數之亂數序列皆不變;只少呼叫評估核心(與 ② 之讀檔).
+  - 可觀察之改變(破壞性):`opt.funRunStrategyCustom` 之呼叫次數由「評估次數」改為「相異設計變數組數 + ③ 之重評次數」;以其計次之既有測試一案改為新規格.
+- **WS-PF-03 覆寫前比較之下界(`lbEq`)**:本次呼叫內,`checkSavable` 讀得之舊值(身分〔`tkid`／`name`／`interval`／`keys`〕相同、兩口徑皆可解讀且與本次相同、舊值可解讀者,即其後比較所用之值)記為該檔之值;本次寫入時記寫出之值:解析 `writeStrategy` 回傳之寫出內容取 `summary.rEquivalentCumuProfitOrLossFinalNormYear`(與其後讀檔所得者同;不自記憶體之 `res.summary` 取——`toJSON`、原型或不可列舉之屬性、逐次回不同值之存取器皆使二者不同),以 `chkRatioOld` 檢可解讀,不可解讀即刪除該檔之記錄、其後照常讀檔;皆為指派(不取最大).`checkSavable` 開頭:已知該檔之值且新值不高於之 ⇒ 回 `false`(不讀檔).口徑不同而判可寫者不記(其後若未寫該檔——存檔前重跑換檔名——照常讀檔).
+  - 為何等同讀檔:單一寫入者時,所記之值恆為該檔之現值(讀得或寫入者),而同檔名之身分與口徑之判斷結果於同一次呼叫內不變(寫入者以「身分與口徑同本次」推定,前提為評估核心不就地改寫傳入之 `strategy`;改寫其身分或口徑鍵者不在此列,見 `sgud/state/state.md` 之已知缺口),故比較之結果與讀檔相同.同一資料夾另有寫入者(另一求解行程)時:他寫入者只寫入較佳者(同一基礎單位與時間口徑,其比較亦依讀得之舊值,且評估核心與存檔前重跑之等效年化相同)⇒ 檔之值只增不減 ⇒ 所記為下界,新值不高於下界者讀檔後亦必不覆寫.
+  - 已知差異(與每次讀檔不同之情形,皆為多寫入者之競態或外部改動):①他寫入者寫入較低之值(存檔前重跑之值低於核心者、口徑不同而覆寫者、既有之「查舊檔 → 比較 → 改名」競態〔WS-FW 之已知限制〕),或刪除、改壞該檔:每次讀檔者讀到現值(可能覆寫,或因讀不出而拒寫),本規則依所記之值判不寫;②他寫入者以雜湊碰撞之 `keys` 寫同檔名:每次讀檔者 throw `hash collision`,本規則免讀時不報;③讀檔之暫時性錯誤(`EBUSY` 等):每次讀檔者 reject,本規則免讀時不會.
+- **WS-PF-04 求解時間**:`solve.timeSolved` 於要寫檔時才以 `ott().format('YYYY-MM-DDTHH:mm:ss')` 取得(仍為 `solve` 之末鍵;值為寫檔之當下,既有為該次評估〔存檔前重跑者為重跑〕之當下,相差為同一次評估內之耗時);不寫檔之評估不呼叫 `ott()`.WS-DT-03(取自注入之 `ott`)不變.
+- **WS-PF-05 日誌摘要**:`useShowLog` 之日誌摘要(下單金額欄、摘要之各欄與 `dig` 之計算)只在 `useShowLog` 為真值時組成(判斷同日誌之 `if (useShowLog)`);否則不讀摘要中只供日誌之欄位(`rTradeAllMax`、`rDrawdownMax`、`rSharpe`、`rCumuProfitOrLossFinal`、`rEquivalentCumuProfitOrLossFinal`、`uTradeAllMax`).日誌之內容不變.
+- **WS-PF-06 預建之序列提供者 `opt.provideData`**:給予時以 `provideData.buildGetTimeSeriesByTimeRange.call(provideData, timeStart, timeEnd)` 取本次時間窗之序列查詢函數,不再由 `fdOhlc`、`fdParam` 建立提供者與讀檔;未給(`null`／`undefined`)同既有.
+  - 檢測:`opt.provideData` 與其 `buildGetTimeSeriesByTimeRange` 於檢測時各讀一次,呼叫者即檢測所得之函數(讀取拋錯同無效,V11;`opt` 之讀取依 WS-PF-07);非物件(wsemi `isobj` 為否:陣列、函數、`Map`、原始值皆否;類別實例可)或該鍵非函數 ⇒ throw `invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function`(不帶值,V19／V20),先於建立 `fdData` 與載入數據(V17);其回傳(`await` 後)非函數 ⇒ throw 同訊息(須呼叫才知,故於建立 `fdData` 之後、求解之前,不寫策略檔);建構函數拋錯原樣上拋.決定回測所讀之序列(資料口徑),給了而無效即拒、不退回自建(dspec §11).`fdOhlc`、`fdParam` 之檢測不變(仍須為非空字串),給 `provideData` 時不讀之.提供者之資料與 `fdOhlc`、`fdParam` 一致且求解期間不變,由呼叫端負責,本套件不檢查.
+  - 為何收「提供者」而非「序列查詢函數」:提供者之建構函數於每次呼叫各建一個查詢函數(時間窗由本次之 `timeStart`、`timeEnd` 決定),與既有相同——回測套件之快速評估以查詢函數為鍵快取,每次呼叫一個新函數之語意不變;w-data-tdprovide 依時間窗快取序列,同一提供者之多次呼叫只讀一次檔.收查詢函數則時間窗與 `timeStart`、`timeEnd` 之一致性改由呼叫端負責,且多次呼叫共用同一函數(快取跨呼叫),語意改變.
+  - 範圍:`estimPicks` 為列舉指標 key 另建之提供者(`getKeysParam`,只列資料夾、不讀序列檔)不變;`estimPicks`、`estimComps`、`estimFinder` 不讀 `provideData`,經 `opt` 原樣傳遞.
+- **WS-PF-07 `opt` 之讀取(每鍵一次)**:一次 `estimKeys` 內 `opt` 之各鍵只讀取一次(跨套件規格〈輸入參數之檢測機制〉V11):本函數讀鍵一律經 `buildOptReader(opt).read`(讀得之值快取,各鍵只呼叫一次;值為 `undefined` 時回預設,同 lodash `get`,繼承之鍵照常讀到),傳給最佳化函數者以 `rest()` 組成——鍵、順序(含 `Symbol` 鍵)同 `{ ...opt }`(自有且可列舉),已讀取之鍵取讀得之值而不再讀取.`opt` 為 `null` 時視為無任何鍵(同既有).`estimFinder`／`estimPicks` 讀自用之鍵後仍把同一 `opt` 轉傳下層,下層之 `rest()` 讀其未讀過之鍵(各函數之呼叫內仍為一次).
+- 盤點:①`git grep -n -E "memoFit|lbEq|keyOfXs|timeSolved|resBrief|provideData|ProvideData" -- src`.站點全集(2026-12-06):`src/estimPicks.mjs` 之 3 行為其列舉指標 key 另建之提供者(同名變數,不在本規則);其餘皆在 `src/estimKeys.mjs`——記憶:宣告、查詢、記錄各 1 處;下界:宣告 1 處、`checkSavable` 開頭之判斷 1 處、讀得舊值時記 1 處、寫入後記與刪各 1 處、重複之組之判斷 1 處;`timeSolved` 寫檔前 1 處;日誌摘要組成 1 處、使用 3 處(`更新最佳解`、`可用參數組`、記憶);`provideData`:檢測 1 處、取用 1 處、回傳之檢測 1 處.②`git grep -o -h -E "readOpt\('[A-Za-z]+'" -- src/estimKeys.mjs`:17 筆、各鍵 1 筆(`provideData` 者在 `parseProvideData` 內).③`git grep -n -E "get\(opt,|^[^/*]*\.\.\.opt\b" -- src/estimKeys.mjs` 須無命中(程式行不得繞過讀取器讀或攤平 `opt`).
+- 測試:`unit-estimKeysPerf`(全部)、`unit-estimKeys`〈注入後求解全程改用自訂函數…〉(改 1 案);逐位相同另以 `test/tools/abSolve.mjs` 對拍(見 §2 該列).變異(鏡像根,2026-12-06):提出端 39 項皆被殺;本套件另驗 25 項(含自植),殺 23 項,等價 2 項——「下界於寫入前即記」(寫入失敗即整次呼叫 reject,下界表隨呼叫消失;最佳化函數不接例外)、「讀取器不快取」(各鍵之 `read` 只呼叫一次,`rest()` 取快取);提出端另列之等價者:鍵為 `null` 時亦記(查詢端不以 `null` 查)、只判 `provideData === null`(`read` 已把 `undefined` 轉為預設之 `null`).下界取寫出內容(WS-PF-03)另驗 8 項皆殺:改回自 `res` 取值、解析錯欄 2 種、解析錯層、以另一次 `JSON.stringify` 取值、不可解讀時不刪、不做可解讀檢查、寫入後一律只刪.
+- 破壞性變更(2026-12-06):①自訂核心之呼叫次數(WS-PF-02);②`solve.timeSolved` 之取得時點(WS-PF-04);③`ott()` 之呼叫次數由每次評估改為每次寫檔;④`useShowLog` 非真值時不讀摘要中只供日誌之欄位(WS-PF-05);⑤多寫入者之競態下與每次讀檔之差異(WS-PF-03).見 README〈Breaking changes〉.`opt` 之存取器由讀取兩次改為一次(WS-PF-07),對一般物件之 `opt` 無差.

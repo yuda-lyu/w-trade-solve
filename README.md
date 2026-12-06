@@ -218,6 +218,27 @@ let m = await wts.estimKeys(ott, name, symbol, '1day', fdOhlc, fdParam, timeStar
 - `thNumTrade`、`thRWin`、`thREquivalentCumuProfitOrLossFinalNormYear` 為入庫之篩選門檻(不影響下單金額),維持無效時改用預設(1、0.5、0.15),不拋錯.
 - 數字字串之候選(例:`'3'`)轉為數值落地(`solve.thsTp` 為 `[3]` 而非 `['3']`);候選為數字者與既有逐位相同.
 
+### 求解之效能(重複評估之記憶、覆寫前比較之下界、預建之序列提供者 `opt.provideData`)
+同一次 `estimKeys`(及經 `opt` 原樣傳遞之 `estimPicks`／`estimComps`／`estimFinder`)之內:
+
+- **重複之設計變數組不再評估**:最佳化函數送入之設計變數組(各元素皆為數值之陣列)以其精確值為鍵記憶評估結果(只在該次呼叫內).重複之組未達入庫三門檻者,或達門檻而本次已知其策略檔之等效年化不低於其值者(覆寫前之比較必不覆寫),直接回傳評估核心之適應值(與重新評估所得相同),不再呼叫評估核心、不存檔前重跑、不讀寫策略檔,日誌照記(序號為該次評估之序號);其餘重複之組照常評估.前提為評估核心是策略之決定性函數(同一策略恆得同一摘要),且不改寫傳入之 `strategy`;注入之 `funRunStrategyCustom` 若帶隨機或依呼叫次數而變,重複之組不會重新評估;若就地改寫傳入之 `strategy`(如改 `settings` 之口徑),覆寫前比較之下界可能以改寫後之口徑判斷而不覆寫.
+- **覆寫前比較之下界**:本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準),且所知之等效年化不低於新值時,不再讀檔即判為不覆寫.同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑,且評估核心與存檔前重跑之等效年化相同),結果與每次讀檔相同;他寫入者於本次呼叫期間寫入較低之值、刪除或改壞策略檔、以雜湊碰撞之 `keys` 寫同檔名,或讀檔遇暫時性錯誤時,本次可能略過重讀所會產生之寫入或錯誤(`E_PARSE`、`hash collision`、讀檔失敗之 reject).
+- **只在需要時取**:`solve.timeSolved` 於要寫入策略檔時才以 `ott()` 取得(仍為 `solve` 之末鍵);`useShowLog` 之日誌摘要只在其為真值時組成.
+- **`opt` 每鍵只讀一次**:一次 `estimKeys` 內 `opt` 之各鍵只讀取一次,傳給最佳化函數者之鍵同 `{ ...opt }`、值為讀得者.
+- 以上皆不改策略檔、回傳值與日誌(`solve.timeSolved` 之值為寫檔之當下).
+
+| 選項 | 形狀 | 行為 |
+|---|---|---|
+| `provideData` | 預建之序列提供者物件(介面同 `w-data-tdprovide`:有 `buildGetTimeSeriesByTimeRange(timeStart, timeEnd)`,回傳或 resolve 序列查詢函數);預設 `null` | 給予時以之(`this` 為該提供者)取本次時間窗之序列查詢函數,不再由 `fdOhlc`、`fdParam` 建立提供者與讀檔;同一行程內多次求解共用同一提供者時,序列檔只讀一次(`w-data-tdprovide` 依時間窗快取),各次之時間窗仍由 `timeStart`、`timeEnd` 決定.**提供者之資料須與 `fdOhlc`、`fdParam` 一致且求解期間不變,由呼叫端負責**(本套件不檢查);`w-data-tdprovide` 之提供者會快取已讀之序列,序列檔更新後須另建提供者;`fdOhlc`、`fdParam` 仍須為非空字串.非物件(陣列、函數、`Map`、原始值等)、無此函數或讀取拋錯即 throw `invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function`(不含輸入值),先於建立 `fdData` 與載入數據;其回傳非函數時 throw 同訊息(於建立 `fdData` 之後、求解之前,不寫策略檔);建構函數拋錯原樣上拋 |
+
+```js
+import dataProvide from 'w-data-tdprovide'
+let provideData = dataProvide(fdOhlc, fdParam) //每個行程建一次
+for (let i = 0; i < 10; i++) {
+    await wts.estimFinder(ott, name, symbol, interval, fdOhlc, fdParam, fdData, { comps: '1,0,0', provideData }) //策略檔與未給provideData者相同
+}
+```
+
 ### 預設值與 K 線週期
 `interval` 只作標籤(K 線序列之 key、`tid` 之縮寫、檔名雜湊),本套件之預設值皆**與 K 線週期無關**,係依 4hr 策略庫之規模所訂:
 
@@ -245,5 +266,8 @@ let m = await wts.estimKeys(ott, name, symbol, '1day', fdOhlc, fdParam, timeStar
 - `src/ott.mjs` has been removed. Import the same functions from `w-trade-backtest/src/ott.mjs` instead (default export `ott`; named exports `ott`, `nowTpeStr`, `nowTpeStrp` and the new `buildOtt(timeZone)`), and list `w-trade-backtest` (≥ 1.1.71) in your own `package.json` if you import it directly. `package.json` of this package now requires `w-trade-backtest` ≥ 1.1.71 and `wsemi` ≥ 1.9.99. For Taipei labels without an offset (`'YYYY-MM-DD'`, `'YYYY-MM-DDTHH:mm:ss'`, with or without `.SSS`), epoch milliseconds, `Date` objects and the current time, from 1980 to 2099, the new `ott` gives the same results as the old one did on a Taipei host, and the values of the returned object (`format()`, `valueOf()`, `utc()`) are now the same on any host time zone: `ott()`, `ott(input)` and `solve.timeSolved` are no longer shifted when the Taipei wall-clock time falls in a host daylight-saving gap or overlap (dayjs arithmetic on the returned object keeps the limits described in `w-trade-backtest`). Other inputs differ: a string with an offset (`'Z'`, `'±HH:mm'`) is now that instant; a date that does not exist (such as `'2025-02-30T00:00:00'`) and other formats (such as `'2025-01-01 00:00:00'`) now give an invalid object instead of being rolled over or parsed loosely; years 0000 to 0099 are no longer read as 19xx. `offsetName()` of the returned object is now the host zone's name (such as `'UTC'`) instead of `'GMT+8'`. The full rules, including those for historical Taipei daylight saving time and the limits of dayjs arithmetic, are in the README of `w-trade-backtest`.
 - With `w-trade-backtest` ≥ 1.1.71, the backtest days (`summary.btDays`) and, for `timeBasis: 'span'`, the holding days are computed from the two time labels instead of through `ott`. For Taipei labels from 1980 on a Taipei or UTC host the results are unchanged. They can differ for labels in historical Taipei daylight saving time (for example `btDays` from `'1974-04-01T00:00:00'` to `'1974-04-02T00:00:00'` is now 1 instead of 0) and for results that had been computed on a host with daylight saving time. Annual equivalent returns derived from them change accordingly. `estimKeys` still compares a new result with the figure stored in an existing strategy file, so recompute such files if they were produced from affected data.
 - With `w-trade-backtest` ≥ 1.1.71, `buildStrategyFastSession` no longer takes `ott`: a custom core (`funRunStrategyCustom`／`funRunStrategyCustomBeforeSave`) that calls `buildStrategyFastSession(ott, opt)` must call `buildStrategyFastSession(opt)` instead (the old call throws `invalid opt: must be an object`). `estimKeys` still takes `ott` and still passes `{ ott, strategy, funGetSeries }` to custom cores.
+- Within one `estimKeys` call, a design-variable set that has already been evaluated is not evaluated again when the existing code would not write a strategy file for it (it fails the three saving thresholds, or the result already known for its strategy file is at least as good). Its earlier core fitness is returned, which is the value a new evaluation would give. Strategy files, return values and log lines are unchanged, but `opt.funRunStrategyCustom` is now called once per distinct design-variable set (plus re-evaluations of repeated sets that may still be written) instead of once per evaluation. A custom core whose result is random or depends on how often it is called no longer sees repeated sets.
+- Before overwriting, `estimKeys` no longer re-reads a strategy file whose result it already knows in the same call (read with the same identity and settings, or written by this call) when the new result is not better. This gives the same result as re-reading as long as every other process writing to the same folder only writes better results with the same base unit and time basis. If another process writes a worse result, deletes the file or makes it unreadable during the call, the call can now skip a write or an error that re-reading would have produced.
+- `solve.timeSolved` is now taken when the strategy file is written, not when the result was evaluated, so `estimKeys` calls `ott()` once per write instead of once per evaluation (with a custom core, an `ott` that cannot return the current time now fails at the first write rather than at the first evaluation). With `useShowLog` not set, the summary fields used only for the log are no longer read.
 
 規則與測試表見 `sgud/rule/rulebook.md`.

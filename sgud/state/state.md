@@ -6,6 +6,7 @@
 
 ## 最近一次驗證
 
+- 2026-12-06(求解之效能,Gitea #311:同一次呼叫內重複參數組之記憶、覆寫前比較以已知值為下界、`solve.timeSolved` 只於寫檔時取、日誌摘要只於 `useShowLog` 時組、預建之序列提供者 `opt.provideData`、`opt` 各鍵只讀一次、下界只記實際寫出之值;規則帳本 WS-PF-01 ~ 07;基準 2.0.76):改後全套 `npm test -- --jobs 2` 全綠 379 案、0 pending,於 `npm pack` 解開之目錄亦 379 全綠(新增 `unit-estimKeysPerf` 31 案;`unit-estimKeys`〈inject〉之期望改為「核心評估次數 = 相異策略數」),`unit-estimKeysPerf` 單獨連跑 10 次皆過;修前紅:2.0.76 之 `src` 跑 `unit-estimKeysPerf` 與 `unit-estimKeys` 19 紅 62 綠(紅者為效能各案、〈inject〉與 `opt` 讀取次數 2 案;下界之各案於 2.0.76 本即綠,為「與逐次讀檔相同」之回歸釘住,其中「寫出之摘要不含該欄」一案於本套件修正前紅);前後對拍(`test/tools/abSolve.mjs`,9 情境含 `useShowLog:false` 之真實最佳化、65 檔,固定亂數)對 2.0.76 之 `src` 0 處不同,給 `opt.provideData` 與不給者 0 處不同,比對器自驗 5 項(多檔、少檔、改數字、改日誌判不同,只改時刻欄判相同)與植入記憶回傳值誤差之負對照皆正確;同一對拍之合成情境:`ott()` 呼叫(RGA 預設)36,748 → 1,447 次、策略檔讀取 17,198 → 17 次、自訂評估核心呼叫(加速核心)3,744 → 946 次,寫檔次數皆不變;單點變異 25 項,殺 23、等價 2(另提出端 39 項),下界取寫出內容之變異 8 項皆殺;eslint 只有既有之 1 個 `no-template-curly-in-string`;`npm pack`(`dist` 於複本建置)後乾淨目錄離線安裝,匯出 11 個與 2.0.76 相同、冒煙求解通過;repo 之 `dist` 未重建(發布時產製);未發布、未提交,`version` 未動.
 - 2026-12-04(刪 `src/ott.mjs` 改引用 `w-trade-backtest/src/ott.mjs`、配合回測套件移除 `ott` 參數,規則帳本 WS-DT-01 ~ 05;`package.json` 之 `w-trade-backtest` `^1.1.71`、`wsemi` `^1.9.99`):改前全套 341 案全綠;升版未改碼 343 過 2 紅(即快評呼叫之舊簽章);改後全套 `npm test` 全綠 348 案、0 pending(新增 `unit-hostTz` 7 案);修前紅:`unit-hostTz` 於改前鏡像之紐約主機 3 案;單點變異 6 項皆擊殺;改前改後之輸出對拍(固定亂數與時鐘,17 段求解流程、68 個輸出檔)於台北、UTC、紐約主機 0 處不同,「現在」落於紐約空窗時只有 `timeTest`、`timeSolved` 不同(改前之缺陷);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出正常、包內無 `src/ott.mjs`;未發布、未提交,`version` 未動.
 - 2026-12-04(日期處理改用 wsemi,規則帳本 WS-DT-01 ~ 03;`package.json` 之 `wsemi` 為 `^1.9.97`):改前全套 334 案全綠;改後全套 `npm test` 全綠 341 案、0 pending(新增 `unit-ott` 6 案、`unit-estimKeys` 1 案);修前紅:`unit-ott` 於 4 個有空窗之主機時區各 1 案失敗;單點變異 12 項皆擊殺(另改前之 `ott.mjs` 跑現行測試紅 4 案);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出與外部 `require` 清單同前;未發布、未提交,`version` 未動.
 - 2026-11-30(策略資料夾之建立、策略檔寫入與讀舊檔失敗不靜默、舊檔口徑無法解讀拒寫、策略夾不得為連結,規則帳本 WS-FW-01 ~ 07;`package.json` 之 `wsemi` 為 `^1.9.88`):全套 `npm test` 全綠 334 案、0 pending(既有 286 案 + `unit-estimKeysWriteFail` 22 案 + `unit-estimKeysRefuse` 26 案);與前一發布版(`wsemi` 1.9.87)之新舊對拍(固定亂數與時鐘,以 `opt.random` 給最佳化亂數,策略檔 63 個、輸出樹 87 項含日誌)正常路徑 0 處不同;單點變異 46 項皆擊殺;本輪改動之 `src/` 與測試工具檔 eslint 0(`test/unit-estimKeys.test.mjs` 有 1 個既有 `no-template-curly-in-string`);`jsdoc` 無 ERROR.未發布、未提交,`version` 未動.
@@ -120,3 +121,25 @@
 
 - 只檢「取捨後為正」,無上界(回測套件對 `settings.rTakeProfit`／`rStopLoss` 亦只要求正數).
 - 下游(如策略庫套件)傳入之候選若含無效元素,改版後會於選項解析時即拋,而不再於求解途中或靜默求解.
+
+## 求解之效能(`estimKeys` 之重複評估、覆寫前比較、`opt.provideData`)
+
+| 項 | 狀態 | 規則帳本 | 測試 |
+|---|---|---|---|
+| 同一次呼叫內記憶相異之設計變數組(鍵為全數字陣列之字串串接,`-0` 另記) | 已做 | WS-PF-01 | `unit-estimKeysPerf`〈s1、s2、s9、s10〉 |
+| 重複之組:未達門檻或不優於已知值者直接回傳記下之核心適應值,其餘照常完整評估;`ifun` 照常遞增 | 已做 | WS-PF-02 | 〈s1 ~ s8e〉、`unit-estimKeys`〈inject〉 |
+| 覆寫前比較以本次呼叫已知之值為下界(讀過或寫過者,寫過者取自實際寫出之內容;皆為指派),不高於下界即不重讀策略檔 | 已做 | WS-PF-03 | 〈s3、s3b、s4 ~ s8j〉 |
+| `solve.timeSolved` 只於寫檔前取 `ott()` | 已做 | WS-PF-04 | 〈WS-PF-04〉 |
+| 日誌摘要只於 `useShowLog` 為真值時組 | 已做 | WS-PF-05 | 〈WS-PF-05〉 |
+| `opt.provideData`:預建之序列提供者;每次呼叫以其 `buildGetTimeSeriesByTimeRange` 取本次時間窗之查詢函數;無效即拋固定訊息(不含輸入值) | 已做 | WS-PF-06 | 〈WS-PF-06〉 |
+| `opt` 各鍵一次呼叫內只讀一次,傳給最佳化函數者鍵同 `{ ...opt }` | 已做 | WS-PF-07 | 〈WS-PF-07〉(2 案) |
+| 求解結果(策略檔、回傳值、日誌)與 2.0.76 逐位相同(兩個時刻欄除外) | 已做 | WS-PF-01 ~ 05 | `test/tools/abSolve.mjs`(不入全套) |
+
+已知缺口與待辦:
+
+- 下界只反映本次呼叫所知;他行程同時寫入「較差」之值、刪檔或寫壞檔時,本次呼叫不重讀而行為與改前不同(見規則帳本 WS-PF-03 之已知差異);同一資料夾由多個行程只寫較佳值者不受影響.
+- 寫入後之下界,其值取自寫出內容,而「身分與口徑同本次」仍為推定:自訂評估核心就地改寫傳入之 `strategy`(如 `settings` 之時間口徑)時,2.0.76 會因口徑不同再覆寫,現版依下界判不寫.待裁示.
+- 「官方回測之重跑延後」(找到較佳者後再以官方回測重算)未做,另案評估.
+- `estimFinder`／`estimPicks` 讀自用之鍵後把同一 `opt` 轉傳下層,整條呼叫鏈上這些鍵仍被讀兩次(各函數內一次);未改.
+- 下游策略庫套件之 `oml` 保留鍵未含 `provideData`(使用者若自給即生效);由該套件之配合案處理.
+- `estimPicks` 之序列提供者未改用 `opt.provideData`.

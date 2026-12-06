@@ -126,7 +126,7 @@ let chkRatioOld = (v) => {
 }
 
 
-//writeStrategy, 以「寫暫存檔再改名」寫出策略檔(格式化2空白之json), 任何失敗皆throw, 且既有檔不變、不留暫存檔
+//writeStrategy, 以「寫暫存檔再改名」寫出策略檔(格式化2空白之json), 任何失敗皆throw, 且既有檔不變、不留暫存檔; 回傳寫出之json字串(即檔案內容)
 let writeStrategy = (fpStrategy, data) => {
 
     //c, 序列化失敗(如摘要含BigInt或循環參照)同為寫入失敗
@@ -140,6 +140,7 @@ let writeStrategy = (fpStrategy, data) => {
 
     chkFsResult(fsWriteTextAtomic(fpStrategy, c, { retries: RETRIES_RENAME }), MSG_WRITE)
 
+    return c
 }
 
 

@@ -1986,20 +1986,24 @@ opt.uIni、opt.unit、opt.thsTp、opt.thsSl、opt.thsCond、opt.levelNumTradeBou
 單一策略不設持倉門檻：最大持倉名義(summary.uTradeAllMax，給opt.unit時為實際名義)是否超過uIni不檢、不剔除，只隨summary落地；入庫條件與適應值不變
 同tkid已有策略時，若既有策略檔之settings.unit與本次不同(一方有一方無，或交易規則三欄、緩衝、單位數不同；查得時刻與來源等記錄欄不計)，或時間口徑不同(缺timeBasis等同'open'；'open'時不計intervalSec；'span'與'open'不同，'span'之intervalSec不同亦不同)，視為新舊口徑混存，不以等效年化比較而以本次口徑覆寫，並於opt.useShowLog為true時於日誌記一行警告(不帶值)；口徑相同者照舊以等效年化比較；既有策略檔之口徑無法解讀者不屬此列，一律不覆寫(見上)
 opt.useShowLog為true時，日誌中之「每次下單金額」於未給opt.unit時為uTrade，給opt.unit時各單名義依基礎單位而異，改顯示summary可得之最大持倉名義(summary.uTradeAllMax)
-opt除下列各欄位外，其餘欄位皆原樣傳遞至所選之最佳化函數，兩者欄位名稱無重疊，故可一併給予求解設定
+opt除下列各欄位外，其餘欄位皆原樣傳遞至所選之最佳化函數，兩者欄位名稱無重疊，故可一併給予求解設定；一次呼叫內opt之各鍵只讀取一次(傳給最佳化函數者之鍵同{ ...opt }，值為讀得者)
 各演算法共通之設定為NContiguous(最佳解連續未更新次數上限，預設100)、NRepeat、NCore、ModeOutLimit、UseRepeat、UseImmigration、LocalSearchMethod與funGetBetter、funGenerationBefore、funGenerationAfter三接口；族群數與迴圈數之欄位名稱各演算法不同，RGA與DE為Np與Ng、PSO為Np與Nl、HS為Ns與Ni、ACO為Na與Nl；另各演算法有其專屬超參數，如PSO之psoC1Start、RGA之rgaCrossover、DE之deF、HS之hsHMCR與ACO之acoAlphaStart等
 預設之求解量甚大(單一key約需1萬7千次回測)，僅需快速試算時可調小族群數與NContiguous
 name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、keys、fdData無效或mode非'long'或'short'時throw(fdData含NUL字元時訊息為<code>invalid fdData: must not contain a NUL character</code>；fdData本身為指向資料夾之連結(符號連結、junction、掛載點型)時訊息為<code>invalid fdData: must not be a link to a folder</code>，上層路徑經連結者不受限)
 fdData不存在而無法建立(或既有者不是資料夾)時reject(訊息為<code>invalid fdData: must allow creating the folder</code>，於載入數據之前)
 策略檔以「寫暫存檔(<code>&lt;檔名&gt;.&lt;pid&gt;-&lt;時間戳&gt;-&lt;隨機碼&gt;.tmp</code>，同資料夾)再改名取代」寫出，改名遇占用類錯誤(Windows下目標檔被他行程開著)時重試至多10次(合計至多2.75秒)；寫入失敗(含摘要無法序列化)時reject(訊息為<code>invalid fdData: must allow writing strategy files</code>)，求解隨即中止，既有策略檔不變、不留暫存檔
-上述fdData之建立、讀舊檔與寫入之訊息皆不帶路徑與輸入值，原錯誤為系統錯誤(如EACCES、EPERM、ENOSPC)時其代碼設於錯誤物件之code</p>
+上述fdData之建立、讀舊檔與寫入之訊息皆不帶路徑與輸入值，原錯誤為系統錯誤(如EACCES、EPERM、ENOSPC)時其代碼設於錯誤物件之code
+同一次呼叫內，最佳化函數送入之設計變數組(各元素皆為數值之陣列)以其精確值為鍵記憶評估結果：重複之組未達入庫三門檻者，或達門檻而本次已知其策略檔之等效年化盈虧不低於其值者(覆寫前之比較必不覆寫)，直接回傳評估核心之適應值(與重新評估所得相同)，不再呼叫評估核心、不存檔前重跑、不讀寫策略檔，日誌照記(序號為該次評估之序號)；其餘重複之組照常評估；前提為評估核心是策略之決定性函數(同一策略恆得同一摘要)，注入之核心若帶隨機或依呼叫次數而變，重複之組不會重新評估
+覆寫前之比較(不限於重複之組)：本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準)，且所知之等效年化盈虧不低於新值時，不再讀檔即判為不覆寫；同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑，且評估核心與存檔前重跑之等效年化相同)，結果與每次讀檔相同
+求解時間solve.timeSolved於要寫入策略檔時才以ott()取得(不寫檔之評估不呼叫ott())；opt.useShowLog之日誌摘要只在其為true時組成
+給opt.provideData(預建之序列提供者，如以同一fdOhlc、fdParam建立之w-data-tdprovide)時，以其buildGetTimeSeriesByTimeRange(timeStart, timeEnd)取本次時間窗之序列查詢函數，不再由fdOhlc、fdParam建立提供者與讀檔(fdOhlc、fdParam仍須為非空字串)；同一行程內之多次呼叫共用同一提供者時，序列檔只讀一次(w-data-tdprovide依時間窗快取)；提供者之資料須與fdOhlc、fdParam一致且求解期間不變，本套件不檢查</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimKeys.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="estimKeys.mjs.html">estimKeys.mjs</a>, <a href="estimKeys.mjs.html#line281">line 281</a>
+        <a href="estimKeys.mjs.html">estimKeys.mjs</a>, <a href="estimKeys.mjs.html#line372">line 372</a>
     </li></ul></dd>
     
 
@@ -2100,6 +2104,17 @@ let mTime = await estimKeys(ott, 'btc', 'BTCUSDT', '1day', './data/ohlc', './dat
     timeBasis: 'span',
 })
 console.log(mTime.stopMode) //策略檔之settings於既有鍵之後另含intervalSec 86400與timeBasis 'span'
+// => 'stop by iContinue[100] >= NContiguous[100]'
+
+//同一行程內多次求解共用預建之序列提供者(以同一fdOhlc、fdParam建立; 序列檔只讀一次, 各次之時間窗仍由timeStart、timeEnd決定)
+import dataProvide from 'w-data-tdprovide'
+let provideData = dataProvide('./data/ohlc', './data/param')
+let mShared = await estimKeys(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2022-07-01T00:00:00', '2025-04-08T00:00:00', 'long', keys, './data/strategy', {
+    thsTp: [1, 2, 3],
+    thsSl: [1, 2, 3],
+    provideData,
+})
+console.log(mShared.stopMode) //策略檔與未給provideData者相同
 // => 'stop by iContinue[100] >= NContiguous[100]'</code></pre>
 
 
@@ -3029,7 +3044,7 @@ console.log(mTime.stopMode) //策略檔之settings於既有鍵之後另含interv
                 </td>
             
 
-            <td class="description last"><p>輸入自訂回測評估async函數，傳入{ott,strategy,funGetSeries}物件，須回傳{summary}且summary至少含numTrade、rWin、uEquityFinal與rEquivalentCumuProfitOrLossFinalNormYear四欄，各欄語義須與runStrategy等值(給opt.unit時須依strategy.settings.unit計每單名義，否則策略檔所記之unit與摘要不一致)，回傳之準確性由注入端負責；未給時採runStrategy，預設null</p></td>
+            <td class="description last"><p>輸入自訂回測評估async函數，傳入{ott,strategy,funGetSeries}物件，須回傳{summary}且summary至少含numTrade、rWin、uEquityFinal與rEquivalentCumuProfitOrLossFinalNormYear四欄，各欄語義須與runStrategy等值(給opt.unit時須依strategy.settings.unit計每單名義，否則策略檔所記之unit與摘要不一致)；須為策略之決定性函數(同一策略恆得同一摘要)，重複之設計變數組不再呼叫(見上)；回傳之準確性由注入端負責；未給時採runStrategy，預設null</p></td>
         </tr>
 
     
@@ -3150,6 +3165,46 @@ console.log(mTime.stopMode) //策略檔之settings於既有鍵之後另含interv
             
 
             <td class="description last"><p>輸入是否顯示求解過程log布林值，預設false</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>provideData</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入預建之序列提供者物件(介面同w-data-tdprovide：須有buildGetTimeSeriesByTimeRange函數，傳入timeStart與timeEnd，回傳或resolve序列查詢函數)，給予時以之取本次時間窗之序列查詢函數，不再由fdOhlc、fdParam建立與讀檔，其資料須與fdOhlc、fdParam一致且求解期間不變，由呼叫端負責(本套件不檢查；w-data-tdprovide之提供者快取已讀之序列，序列檔更新後須另建提供者)；給予而非物件、無此函數或讀取拋錯時throw(於建立fdData與載入數據之前)，其回傳非函數時亦throw(於建立fdData之後、求解之前)，訊息皆為<code>invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function</code>(不含輸入值；決定回測所讀之序列，不改為自行讀檔)，其拋錯則原樣上拋，null或未給為以fdOhlc、fdParam自建(同既有)，預設null</p></td>
         </tr>
 
     
@@ -5566,7 +5621,7 @@ console.log(readStrategies(fd))
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Dec 05 2026 17:21:26 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Dec 06 2026 10:18:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

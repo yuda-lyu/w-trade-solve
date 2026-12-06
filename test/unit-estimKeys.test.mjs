@@ -276,9 +276,11 @@ describe('estimKeys', function() {
         it('注入後求解全程改用自訂函數, 並收到{ott,strategy,funGetSeries}', async function() {
             let nCall = 0
             let gotShape = false
+            let seen = new Set()
             let { m, ss } = await call('inject', {
                 funRunStrategyCustom: async ({ ott, strategy, funGetSeries }) => {
                     nCall++
+                    seen.add(JSON.stringify([strategy.conds, strategy.settings]))
                     if (!gotShape) {
                         gotShape = typeof ott === 'function' && typeof funGetSeries === 'function' && Array.isArray(strategy.conds) && strategy.mode === 'long'
                     }
@@ -286,7 +288,9 @@ describe('estimKeys', function() {
                 },
             })
             assert.ok(nCall > 0, '自訂函數未被呼叫')
-            assert.strictEqual(nCall, m.stopExecutions, '自訂函數呼叫次數須等於核心分析次數')
+            //WS-PF-02: 同一次呼叫內重複之設計變數組不再評估(固定summary之核心: 重複者皆已知不覆寫), 故每個相異策略只呼叫一次, 呼叫次數不大於核心分析次數(最佳化函數之評估次數, 含重複者)
+            assert.strictEqual(nCall, seen.size, '每個相異策略只呼叫一次自訂函數')
+            assert.ok(nCall <= m.stopExecutions, `自訂函數呼叫次數${nCall}不得大於核心分析次數${m.stopExecutions}`)
             assert.ok(gotShape, '自訂函數收到之引數形式非預期')
             assert.strictEqual(ss.length, 1, 'stub固定summary故同tkid恆僅一檔')
         })
