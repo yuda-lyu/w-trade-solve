@@ -110,3 +110,8 @@
 - **「記不住就刪」的分支須有「先前已記過」之案**:原有案只在首次寫入時檢查不可解讀,`delete` 拿掉仍全綠;要先寫入可記之值,再寫入不可信之值,第三個候選才分得出.
 - **`{ ...opt }` 攤平會把已讀過的鍵再讀一次**:改讀一次時以「已讀快取 + 其餘鍵照 `CopyDataProperties` 語意重組」保持傳給最佳化函數之鍵、順序、`Symbol` 鍵不變;lodash `get` 讀得到繼承鍵而攤平不含,二者語意不同,不可用「先攤平再讀快照」代替.
 - **快取缺內容時 `npm install --offline` 會以 `ENOTCACHED`／`ENOENT` 失敗**:以本機 `node_modules` 逐一 `npm pack` 作 `overrides` 補足(直接相依須同時改 `dependencies`)可全程離線完成;另需 `--min-release-age=0`(本機設有新版冷卻期).
+- **驗「未給 `opt.random` 時同既有」不能在 mocha 行程內換 `Math.random`**:lodash 之 `sample`／`sampleSize`(wsemi `randomIntsNdpRange` 經它)於載入時即捕捉 `Math.random`,行程內換掉影響不到;須子行程以 `--import` 預載固定序列(`test/tools/unsetRandomPreload.mjs`)再載入套件,並於同一序列以 2.0.77 之原取值方式重算作 oracle(`test/tools/unsetRandomRun.mjs`),不寫死黃金值.
+- **lodash `sampleSize` 與部分 Fisher–Yates(`randIntsNdpOf`)同式,差異只在末步**:lodash 之 `baseRandom(i, last)` 恆取值,`randIntOf` 於 `lo === hi` 不取值;個數等於候選數時少取一次,其後之序列(下一類挑 key、最佳化函數)整個錯開.故「未給時挑 key 改經 `randIntsNdpOf(Math.random, …)`」之變異,結果層只在序列使下一類挑選翻轉時才可觀察——測試之序列須如此設計並以前提斷言守住(變異 S12 原先存活,以此殺死);組成之 lodash `sample` 與 `randIntOf(…, 0, 17)` 同式同取值次數,為等價(變異 S13,1,000,000 次對拍差異 0).
+- **wsemi `randomIntsNdpRange` 之 `n` 大於 4294967295 視為未給而取 1 個**,`randIntsNdpOf` 取 `min(n, 候選數)`:僅荒謬之 `comps`(如 `'5000000000,0,0'`)才觸及,合法輸入無差,已記於規則帳本 WS-RD-02.
+- **檢測先後之變異只在兩者皆無效時可觀察**:`chkRandom` 與 `chkFdData` 之先後(WS-RD-01「位置在 `chkFdData` 之後」)原無案能分出,變異 S4、S5 存活;補一案(`fdData` 為 `''` 且 `opt.random` 非函數得 `invalid fdData[]`)後皆殺.
+- **取修前版鏡像根(本機 `core.autocrlf=true`)**:`git archive` 輸出 CRLF 而工作樹為 LF,逐位比對不成立;改以工作樹複本逆向套用差異檔(`patch -R -p1 --binary`)得改前版,再逐檔與 `git show HEAD:<檔>` 位元組比對(本輪 0 差異),新增之具名匯出於修前版以動態匯入取得(缺者各案各自失敗,不致整檔載入失敗).

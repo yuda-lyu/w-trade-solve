@@ -1,7 +1,8 @@
 //前後對拍之單一情境執行(由test/tools/abSolve.mjs以子行程呼叫, 不是測試檔)
 //  node test/tools/abSolveSide.mjs <src夾> <執行夾> <資料夾> <情境名> [provide]
 //  於<執行夾>/<情境名>/下產出: st/(策略夾)、ret.txt(各次呼叫之回傳值)、log.txt(console之各行); 統計(不參與比對)寫<執行夾>/../stats-<情境名>.json
-//  亂數: 先以固定種子取代Math.random(先於任何套件載入, lodash於載入時即取用), 最佳化函數之亂數另以opt.random固定(wsemi之random以載入當下時間為種子, 不受Math.random影響)
+//  亂數: 先以固定種子取代Math.random(先於任何套件載入, lodash於載入時即取用), 最佳化函數之亂數另以opt.random固定(未給opt.random之情境用wsemi之random, 其以載入當下時間為種子, 故載入期間凍結Date, 載入後還原)
+//  Math.random之取值次數記於ret.txt之末行(參與比對: 未給opt.random時亂數之耗用次數須相同)
 //  provide: 各次呼叫皆給同一個opt.provideData(以資料夾建立之w-data-tdprovide)
 import fs from 'fs'
 import path from 'path'
@@ -18,7 +19,30 @@ let mulberry32 = (a) => () => {
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
     return ((t ^ t >>> 14) >>> 0) / 4294967296
 }
-Math.random = mulberry32(20261206)
+let rngMath = mulberry32(20261206)
+let nMathRandom = 0
+Math.random = () => {
+    nMathRandom++
+    return rngMath()
+}
+
+//載入期間凍結Date(wsemi之random以載入當下時間為種子), 載入後還原
+let RealDate = Date
+class FrozenDate extends RealDate {
+    constructor(...args) {
+        if (args.length === 0) {
+            super(Date.UTC(2020, 0, 1))
+        }
+        else {
+            super(...args)
+        }
+    }
+
+    static now() {
+        return Date.UTC(2020, 0, 1)
+    }
+}
+globalThis.Date = FrozenDate
 
 let load = async (fp) => (await import(pathToFileURL(path.resolve(fp)).href)).default
 let estimKeys = await load(path.resolve(fdSrc, 'estimKeys.mjs'))
@@ -26,6 +50,7 @@ let estimFinder = await load(path.resolve(fdSrc, 'estimFinder.mjs'))
 let ott = (await import('w-trade-backtest/src/ott.mjs')).default
 let buildStrategyFastSession = (await import('w-trade-backtest/src/buildStrategyFastSession.mjs')).default
 let dataProvide = (await import('w-data-tdprovide')).default
+globalThis.Date = RealDate
 
 let fdOhlc = path.resolve(fdData, 'data-ohlc')
 let fdParam = path.resolve(fdData, 'data-param')
@@ -170,16 +195,24 @@ let scenes = {
         await solve(K2, 'long', o, 14)
     },
 
-    //estimFinder(組成、模式與指標key皆隨機, 由固定之Math.random決定), 連續三次寫入同一夾
+    //estimFinder(組成、模式與指標key皆隨機, 由opt.random決定; 2.0.77以前之版本由固定之Math.random決定, 故與其對拍時本情境不同), 連續三次寫入同一夾
     'finder': async () => {
         for (let i = 0; i < 3; i++) {
             await estimFinder(ottCnt, 'btc', 'BTCUSDT', '4hr', fdOhlc, fdParam, fdSt, withPv({ timeStart, timeEnd, methodOml: 'PSO', Np: 10, NContiguous: 10, thsTp: [1, 2, 3], thsSl: [1, 2], ...loose, useShowLog: true, random: mulberry32(12 + i) }))
         }
     },
 
+    //estimFinder未給opt.random(組成、模式、指標key與最佳化皆用預設之亂數來源: Math.random、lodash sample、wsemi randomIntsNdpRange與random), 連續三次寫入同一夾
+    'finder-norandom': async () => {
+        for (let i = 0; i < 3; i++) {
+            await estimFinder(ottCnt, 'btc', 'BTCUSDT', '4hr', fdOhlc, fdParam, fdSt, withPv({ timeStart, timeEnd, methodOml: 'PSO', Np: 10, NContiguous: 10, thsTp: [1, 2, 3], thsSl: [1, 2], ...loose, useShowLog: true }))
+        }
+    },
+
 }
 
 await scenes[scene]()
+rets.push(`Math.random draws ${nMathRandom}`)
 
 fs.writeFileSync(path.resolve(fdScene, 'ret.txt'), rets.join('\n'), 'utf8')
 fs.writeFileSync(path.resolve(fdScene, 'log.txt'), logs.join('\n'), 'utf8')

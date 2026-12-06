@@ -239,6 +239,18 @@ for (let i = 0; i < 10; i++) {
 }
 ```
 
+### 可重現之隨機取值(`opt.random`)
+`estimFinder`、`estimComps`(及經 `opt` 原樣傳遞至 `estimKeys` 之最佳化函數)可另給 `random`,與 `w-optimization` 之 `opt.random` 同名同契約(產生 [0,1) 之函數,回傳值不檢):
+
+| 選項 | 形狀 | 行為 |
+|---|---|---|
+| `random` | 函數;預設 `null` | 給予時,本次呼叫之隨機取值依序只經它:①`estimFinder` 未給 `opt.mode` 時之方向(`random() < 0.5` 為 `'long'`);②`estimFinder` 未給 `opt.comps` 時之組成(18 種之第 `floor(random() * 18)` 種);③挑 key,依一般、指數、成交量類之序,各類以部分 Fisher–Yates 不重複取樣(第 i 步與第 `i + floor(random() * (候選數 − i))` 個互換;只剩一個候選之步不呼叫);④原樣交給最佳化函數(其隨機取值只經它).故同一輸入與同一 `random` 序列之策略檔、回傳值與日誌逐位相同(`solve.timeSolved`、`summary.timeTest` 為當下時刻除外;寫策略檔之暫存檔名仍各耗用一次 `Math.random`,不影響結果).`undefined`、`null` 為未給,同既有(`Math.random`、lodash `sample`、wsemi `randomIntsNdpRange`,取值之次序不變).給了而非函數(含 `false`、`0`、`''` 等假值)即 throw `invalid opt.random: must be a function`(不含輸入值),先於任何取值、建立 `fdData` 與載入數據.`random` 須為 `opt` 之自有可列舉屬性(繼承或不可列舉者,選多空、選組成與挑 key 會用到而最佳化函數收不到) |
+
+```js
+import pseudoRandom from 'wsemi/src/pseudoRandom.mjs'
+await wts.estimFinder(ott, name, symbol, interval, fdOhlc, fdParam, fdData, { random: pseudoRandom(123, true) }) //同一輸入與同一種子之策略檔逐位相同(時刻欄除外)
+```
+
 ### 預設值與 K 線週期
 `interval` 只作標籤(K 線序列之 key、`tid` 之縮寫、檔名雜湊),本套件之預設值皆**與 K 線週期無關**,係依 4hr 策略庫之規模所訂:
 
@@ -252,6 +264,7 @@ for (let i = 0; i < 10; i++) {
 | `intervalSec`／`timeBasis` | 不附加(等同 `'open'`) | 以開盤時刻標籤計持倉天數與回測天數,較長週期之偏差較大(例:日線之持倉天數多算 1 日、回測天數少算末根);需依實際時點計者給 `timeBasis: 'span'` 與 `intervalSec` |
 
 ### Breaking changes
+- `estimFinder`、`estimComps` 之 `opt.random`:原只經 `opt` 原樣傳遞給最佳化函數(方向、組成與挑 key 仍用 `Math.random`、lodash `sample`、wsemi `randomIntsNdpRange`),現亦驅動方向(未給 `opt.mode` 時)、組成(未給 `opt.comps` 時)與挑 key(見〈可重現之隨機取值〉),故給了 `random` 而有隨機取值者,其取值之序列與結果與前版不同(各類之候選只剩一個者不取值,不受影響);給了而非函數(如 `false`、`0`)原於載入數據之後由最佳化函數拒收,現於入口即 throw `invalid opt.random: must be a function`(訊息相同;原為以字串 reject 且已建立 `fdData`,現為 `Error` 且不建立 `fdData`).未給 `random` 者不受影響.
 - `estimKeys` 之 `opt.thsTp`、`opt.thsSl`:給了而無效(非陣列、空陣列、元素非有效數字、0、負數、除以 100 取至小數 3 位後為 0)原靜默改用預設或於求解途中才拋錯,現於選項解析時即 throw(先於建立 `fdData` 與載入數據);數字字串之候選原樣落地於 `solve.thsTp`、`solve.thsSl`,現轉為數值.未給、`null`、`undefined` 與有效之數字候選不受影響.
 - 同 `tkid` 已有策略檔時,覆寫前另比對舊檔之 `keys`(舊檔有 `keys` 者);縮寫後 `tid` 相同而 `keys` 不同者原會以等效年化互相覆寫,現 throw `hash collision`.
 - 相依之 `w-trade-backtest` 須 ≥ 1.1.43(`src/barTime.mjs`),`package.json` 之下限已同步.

@@ -6,6 +6,7 @@
 
 ## 最近一次驗證
 
+- 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`;規則帳本 WS-RD-01 ~ 04;基準 2.0.77):改後全套(`npm test -- --jobs 2`)全綠 400 案、0 pending,連跑 5 次皆同,於另一工作目錄之複本亦 400 全綠(2.0.77 為 379 案);新增 `unit-estimFinderRandom` 21 案;修前紅:2.0.77 之 `src` 連跑新測試檔 20 次,21 案中 15 案紅(11 案 20/20 皆紅;另 4 案因修前之取值依 `Math.random` 而 17 ~ 19/20 紅:選多空、選組成取末個、挑 key 手算、成交量類之取值次序)、6 案綠(回歸守門:`chkFdData` 先於 `chkRandom`、`undefined`／`null` 同未給、候選為 0 個之類別、各類只有一個候選不取值、未給時方向經 `Math.random`〔含只取 1 次〕);其中載入失敗類 1 案(缺 `_random.mjs` 之具名匯出而 `TypeError`)、其餘為斷言失敗;單點變異 40 項(`test/tools/mutRandom.mjs`),39 項皆殺、1 項等價(S13:lodash `sample` 與 `randIntOf` 同式同取值次數,1,000,000 次對拍差異 0)(送審前 32 項時 S4、S5、S11、S12 存活,外審後再補 8 案至 21 案,並增 S15 ~ S22 共 8 項皆殺);前後對拍(`test/tools/abSolve.mjs`,`finder` 以外之 9 情境,含未給 `opt.random` 之 `estimFinder` 連 3 次)對 2.0.77 之 `src` 0 處不同、`Math.random` 之耗用次數相同,比對器自驗 5 項皆正確;eslint 改動與新增之 9 檔 0(`src`、`test` 全樹另有既有之 19 個,在未改之 7 檔);前後對拍之工具另以未給分支之植入變異驗其涵蓋(多取一次 `Math.random`、挑 key 改經 `randIntsNdpOf(Math.random, …)` 皆判不同);另植「未給時挑 key 之後多取一次 `Math.random`」於對拍:差異 27、`Math.random` 耗用 1572 → 1557,判不同(單元之外之第二道);下游策略庫套件之決定性夾具(各類只留 1 個 key、指定 `mode` 與 `comps`、給 `oml.random`)依設計不取值而產出不變(提出端以其全套驗證,本輪未跑他套件);未發布、未提交,`version` 未動.
 - 2026-12-06(求解之效能,Gitea #311:同一次呼叫內重複參數組之記憶、覆寫前比較以已知值為下界、`solve.timeSolved` 只於寫檔時取、日誌摘要只於 `useShowLog` 時組、預建之序列提供者 `opt.provideData`、`opt` 各鍵只讀一次、下界只記實際寫出之值;規則帳本 WS-PF-01 ~ 07;基準 2.0.76):改後全套 `npm test -- --jobs 2` 全綠 379 案、0 pending,於 `npm pack` 解開之目錄亦 379 全綠(新增 `unit-estimKeysPerf` 31 案;`unit-estimKeys`〈inject〉之期望改為「核心評估次數 = 相異策略數」),`unit-estimKeysPerf` 單獨連跑 10 次皆過;修前紅:2.0.76 之 `src` 跑 `unit-estimKeysPerf` 與 `unit-estimKeys` 19 紅 62 綠(紅者為效能各案、〈inject〉與 `opt` 讀取次數 2 案;下界之各案於 2.0.76 本即綠,為「與逐次讀檔相同」之回歸釘住,其中「寫出之摘要不含該欄」一案於本套件修正前紅);前後對拍(`test/tools/abSolve.mjs`,9 情境含 `useShowLog:false` 之真實最佳化、65 檔,固定亂數)對 2.0.76 之 `src` 0 處不同,給 `opt.provideData` 與不給者 0 處不同,比對器自驗 5 項(多檔、少檔、改數字、改日誌判不同,只改時刻欄判相同)與植入記憶回傳值誤差之負對照皆正確;同一對拍之合成情境:`ott()` 呼叫(RGA 預設)36,748 → 1,447 次、策略檔讀取 17,198 → 17 次、自訂評估核心呼叫(加速核心)3,744 → 946 次,寫檔次數皆不變;單點變異 25 項,殺 23、等價 2(另提出端 39 項),下界取寫出內容之變異 8 項皆殺;eslint 只有既有之 1 個 `no-template-curly-in-string`;`npm pack`(`dist` 於複本建置)後乾淨目錄離線安裝,匯出 11 個與 2.0.76 相同、冒煙求解通過;repo 之 `dist` 未重建(發布時產製);未發布、未提交,`version` 未動.
 - 2026-12-04(刪 `src/ott.mjs` 改引用 `w-trade-backtest/src/ott.mjs`、配合回測套件移除 `ott` 參數,規則帳本 WS-DT-01 ~ 05;`package.json` 之 `w-trade-backtest` `^1.1.71`、`wsemi` `^1.9.99`):改前全套 341 案全綠;升版未改碼 343 過 2 紅(即快評呼叫之舊簽章);改後全套 `npm test` 全綠 348 案、0 pending(新增 `unit-hostTz` 7 案);修前紅:`unit-hostTz` 於改前鏡像之紐約主機 3 案;單點變異 6 項皆擊殺;改前改後之輸出對拍(固定亂數與時鐘,17 段求解流程、68 個輸出檔)於台北、UTC、紐約主機 0 處不同,「現在」落於紐約空窗時只有 `timeTest`、`timeSolved` 不同(改前之缺陷);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出正常、包內無 `src/ott.mjs`;未發布、未提交,`version` 未動.
 - 2026-12-04(日期處理改用 wsemi,規則帳本 WS-DT-01 ~ 03;`package.json` 之 `wsemi` 為 `^1.9.97`):改前全套 334 案全綠;改後全套 `npm test` 全綠 341 案、0 pending(新增 `unit-ott` 6 案、`unit-estimKeys` 1 案);修前紅:`unit-ott` 於 4 個有空窗之主機時區各 1 案失敗;單點變異 12 項皆擊殺(另改前之 `ott.mjs` 跑現行測試紅 4 案);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出與外部 `require` 清單同前;未發布、未提交,`version` 未動.
@@ -143,3 +144,19 @@
 - `estimFinder`／`estimPicks` 讀自用之鍵後把同一 `opt` 轉傳下層,整條呼叫鏈上這些鍵仍被讀兩次(各函數內一次);未改.
 - 下游策略庫套件之 `oml` 保留鍵未含 `provideData`(使用者若自給即生效);由該套件之配合案處理.
 - `estimPicks` 之序列提供者未改用 `opt.provideData`.
+
+## 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`)
+
+| 項 | 狀態 | 規則帳本 | 測試 |
+|---|---|---|---|
+| 檢測:各入口讀一次;`undefined`／`null` 為未給;非函數即拋固定訊息(不含輸入值),先於取值、建夾與載入數據 | 已做 | WS-RD-01 | `unit-estimFinderRandom`〈WS-RD-01〉4 案 |
+| 給了時方向、組成、挑 key 依序只經它(`randIntOf`、`randIntsNdpOf` 之公式同 `w-optimization`,只有一個候選時不取值),其後原樣交給最佳化函數 | 已做 | WS-RD-02 | 〈WS-RD-02〉13 案 |
+| 未給時程式路徑與取值之次序不變 | 已做 | WS-RD-03 | 〈WS-RD-03〉3 案、`test/tools/abSolve.mjs`(不入全套) |
+| 同一輸入與同一序列之策略檔、回傳值、日誌逐位相同(`solve.timeSolved`、`summary.timeTest` 除外) | 已做 | WS-RD-04 | 〈WS-RD-04〉 |
+
+已知缺口與待辦:
+
+- 只有一個候選時不取值,與 `w-optimization` 之 `randInt`(一律取值)差一處;已裁定(2026-12-06)照此(改為一律取值則下游之決定性夾具之產出改變),差異寫於 `src/_random.mjs` 檔頭與 JSDoc、規則帳本 WS-RD-02.
+- 不重複抽樣自寫於 `src/_random.mjs`(wsemi 無收產生函數之版本);wsemi 提供後改用.
+- 寫策略檔之暫存檔名仍耗用 `Math.random`(wsemi 之原子寫入),不影響結果;以攔截 `Math.random` 重現者之序列於首次寫檔後錯開(README 已載).
+- `opt.random` 為繼承或不可列舉之屬性時,選多空、選組成與挑 key 用它而最佳化函數收不到(`estimKeys` 之 `rest()` 只轉傳自有可列舉之鍵,`opt` 其餘各鍵同);已記為已知限制(不修),見規則帳本 WS-RD-01、JSDoc 與 README.

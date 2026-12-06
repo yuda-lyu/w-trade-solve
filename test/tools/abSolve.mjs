@@ -16,7 +16,7 @@ let flags = args.filter((a) => a.startsWith('--'))
 let iScenes = args.indexOf('--scenes')
 let pos = args.filter((a, i) => !a.startsWith('--') && !(iScenes >= 0 && i === iScenes + 1))
 let [fdOld, fdNew, fdWork] = pos.map((p) => path.resolve(p))
-let scenes = iScenes >= 0 ? args[iScenes + 1].split(',') : ['rga-default', 'rga-fast-rerun', 'de-grid', 'pso-unit-span', 'twice-then-basis', 'rename-rerun', 'aco-k3', 'finder', 'rga-nolog']
+let scenes = iScenes >= 0 ? args[iScenes + 1].split(',') : ['rga-default', 'rga-fast-rerun', 'de-grid', 'pso-unit-span', 'twice-then-basis', 'rename-rerun', 'aco-k3', 'finder', 'finder-norandom', 'rga-nolog']
 let fdTools = path.dirname(fileURLToPath(import.meta.url))
 const TIMEOUT_MS = 30000
 const LIMIT_BYTES = 200 * 1024 * 1024
