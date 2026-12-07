@@ -1,15 +1,16 @@
 {
   "name": "w-trade-solve",
-  "version": "2.0.80",
+  "version": "2.0.81",
+  "description": "交易策略之參數求解與策略檔產製工具",
   "main": "dist/w-trade-solve.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.76",
-    "w-optimization": "^1.0.97",
-    "w-trade-backtest": "^1.1.75",
-    "wsemi": "^1.9.106"
+    "w-data-tdprovide": "^1.0.77",
+    "w-optimization": "^1.0.98",
+    "w-trade-backtest": "^1.1.76",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.36"
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
@@ -23,7 +24,13 @@
     "package",
     "tool",
     "csv",
-    "nodejs"
+    "nodejs",
+    "trade",
+    "strategy",
+    "optimization",
+    "參數求解",
+    "參數最佳化",
+    "交易策略"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"

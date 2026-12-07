@@ -8,14 +8,86 @@ A tool for solve trade params.
 [![npm download](https://img.shields.io/npm/dm/w-trade-solve.svg)](https://npmjs.org/package/w-trade-solve) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-trade-solve.svg)](https://www.jsdelivr.com/package/npm/w-trade-solve)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-trade-solve/global.html).
+## 定位
+交易策略之參數求解與策略檔產製工具
+
+## 何時用 / 不適用
+- 適用:指定因子 key,以最佳化演算法(PSO、RGA、DE、HS、ACO)在一段 K 線上率定各門檻與止盈止損,達門檻者存為策略檔(`estimKeys`;門檻格點預設 -2~2,適用於正規化之因子序列;他種尺度以 `opt.thsCond` 指定)
+- 適用:自因子資料夾挑 key 與組成,探索新策略(`estimPicks`、`estimComps`、`estimFinder`;每次呼叫解一組,反覆探索由呼叫端迴圈;`estimFinder` 之時間窗預設為固定日期,請給 `opt.timeStart`、`opt.timeEnd`)
+- 適用:同一策略種類與交易次數級距之策略檔只保留等效年化較佳者,並以 `readStrategies` 讀回策略資料夾
+- 不適用:單純回測、訂單結算與績效摘要請用 w-trade-backtest;自抓行情、算因子到擴建策略庫之整套流程請用 w-trade-strategy
+- 不適用:與交易無關之通用數值最佳化請用 w-optimization;因子序列之計算與正規化請用 w-data-trade(`dataConvert`;本套件只讀已備好之序列檔);自策略庫挑選策略之政策請用 w-trade-adaptivess
+
+## API 一覽
+<!-- wpt:api:start files=WTradeSolve.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WTradeSolve.estimFinder | ott, name, symbol, interval, fdOhlc, fdParam, fdData, [opt], [opt.mode], [opt.timeStart], [opt.timeEnd], [opt.comps], [opt.random] | 以隨機之交易方向與指標組成求解最佳策略 |
+| WTradeSolve.estimComps | ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, comps, fdData, [opt], [opt.random] | 依指標組成comps隨機挑選keys，再率定各key之門檻與止盈止損，求解最佳策略 |
+| WTradeSolve.estimPicks | ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, funPickKeys, fdData, [opt], [opt.funFilterKeysNorm], [opt.funFilterKeysIndex], [opt.funFilterKeysVolumn] | 由fdParam內全部指標key分類後挑選keys，再率定各key之門檻與止盈止損，求解最佳策略 |
+| WTradeSolve.estimKeys | ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, keys, fdData, [opt], [opt.methodOml], [opt.thsTp], [opt.thsSl], [opt.thsCond], [opt.levelNumTradeBounds], [opt.intervalSec], [opt.timeBasis], [opt.thNumTrade], [opt.thRWin], [opt.thREquivalentCumuProfitOrLossFinalNormYear], [opt.funRunStrategyCustom], [opt.useRunStrategyBeforeSave], [opt.funRunStrategyCustomBeforeSave], [opt.useShowLog], [opt.provideData], [opt.uIni], [opt.unit] | 針對指定keys率定各key之門檻與止盈止損，求解最佳策略 |
+| WTradeSolve.readStrategies | fd, [opt], [opt.readContent], [opt.fromContent] | 讀取儲存策略資料夾內各策略檔資訊 |
+| WTradeSolve.genTid | coin, interval, mode, keys | 產生策略種類識別碼tid |
+| WTradeSolve.genSid | coin, interval, mode, conds | 產生策略識別碼sid |
+| WTradeSolve.genStrategyFileName | coin, interval, mode, keys, settings, summary, [opt], [opt.levelNumTradeBounds] | 產生策略儲存檔名 |
+| WTradeSolve.calcLevelNumTrade | numTrade, [opt], [opt.levelNumTradeBounds] | 計算交易次數所屬級距代碼levelNumTrade |
+| WTradeSolve.calcFitness | settings, summary | 計算策略適應值fitness |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
 ### Using npm(ES6 module):
 ```alias
 npm i w-trade-solve
+```
+
+## 用法
+以合成之 4hr K 線與一個因子序列率定門檻(不連網;會在目前資料夾建立 `_demo_solve/`):
+```js
+import fs from 'fs'
+import path from 'path'
+import ott from 'w-trade-backtest/src/ott.mjs'
+import wts from 'w-trade-solve'
+
+//合成 20 根 4hr K 線與一個因子序列; 各序列以`${key}.json`存於 fdOhlc、fdParam
+let fdOhlc = './_demo_solve/ohlc'
+let fdParam = './_demo_solve/param'
+let fdData = './_demo_solve/strategies'
+fs.mkdirSync(fdOhlc, { recursive: true })
+fs.mkdirSync(fdParam, { recursive: true })
+let arrOhlc = []
+let arrParam = []
+let c = 100
+for (let i = 0; i < 20; i++) {
+    let time = new Date(Date.UTC(2020, 0, 1) + i * 4 * 3600 * 1000).toISOString().slice(0, 19)
+    let o = c
+    c = c + Math.sin(i * 0.31) * 2 + Math.cos(i * 0.11) * 1.5
+    arrOhlc.push({ time, Open: o, High: Math.max(o, c) + 1, Low: Math.min(o, c) - 1, Close: c })
+    arrParam.push({ time, param: Math.sin(i * 0.17) })
+}
+fs.writeFileSync(path.resolve(fdOhlc, 'btc_price_4hr.json'), JSON.stringify(arrOhlc))
+fs.writeFileSync(path.resolve(fdParam, 'price_ohlc_Close_param_ma_1day.json'), JSON.stringify(arrParam))
+
+//estimKeys, 以最佳化率定[止損, 止盈, 各 key 門檻], 達三門檻之策略存入 fdData
+let keys = ['price_ohlc_Close_param_ma_1day']
+let m = await wts.estimKeys(ott, 'btc', 'BTCUSDT', '4hr', fdOhlc, fdParam, arrOhlc[0].time, arrOhlc[19].time, 'long', keys, fdData, {
+    thsTp: [3], //止盈候選(%)
+    thsSl: [2], //止損候選(%)
+    thNumTrade: 5,
+    thRWin: 0.5,
+    thREquivalentCumuProfitOrLossFinalNormYear: 0,
+    Np: 8,
+    NContiguous: 5,
+})
+console.log(m.bestSolution.ps.length) //設計變數個數 = 2(止損、止盈) + keys 個數
+// => 3
+
+//readStrategies, 讀回策略檔(求解為隨機, 各值每次執行不同)
+let ss = wts.readStrategies(fdData, { readContent: true })
+console.log(ss.length > 0, ss.every((s) => s.data.mode === 'long'))
+// => true true
 ```
 
 #### Example:
@@ -263,7 +335,7 @@ await wts.estimFinder(ott, name, symbol, interval, fdOhlc, fdParam, fdData, { ra
 | `levelNumTradeBounds` | 預設級距(1 ~ 5、6 ~ 9、10 ~ 24、…、≥ 5000) | 較長週期之交易次數少,高級距到不了、低級距過粗;宜給較細之下界(例:`[1, 3, 6, 10, 20, 40]`) |
 | `intervalSec`／`timeBasis` | 不附加(等同 `'open'`) | 以開盤時刻標籤計持倉天數與回測天數,較長週期之偏差較大(例:日線之持倉天數多算 1 日、回測天數少算末根);需依實際時點計者給 `timeBasis: 'span'` 與 `intervalSec` |
 
-### Breaking changes
+## Breaking changes
 - `estimFinder`、`estimComps` 之 `opt.random`:原只經 `opt` 原樣傳遞給最佳化函數(方向、組成與挑 key 仍用 `Math.random`、lodash `sample`、wsemi `randomIntsNdpRange`),現亦驅動方向(未給 `opt.mode` 時)、組成(未給 `opt.comps` 時)與挑 key(見〈可重現之隨機取值〉),故給了 `random` 而有隨機取值者,其取值之序列與結果與前版不同(各類之候選只剩一個者不取值,不受影響);給了而非函數(如 `false`、`0`)原於載入數據之後由最佳化函數拒收,現於入口即 throw `invalid opt.random: must be a function`(訊息相同;原為以字串 reject 且已建立 `fdData`,現為 `Error` 且不建立 `fdData`).未給 `random` 者不受影響.
 - `estimKeys` 之 `opt.thsTp`、`opt.thsSl`:給了而無效(非陣列、空陣列、元素非有效數字、0、負數、除以 100 取至小數 3 位後為 0)原靜默改用預設或於求解途中才拋錯,現於選項解析時即 throw(先於建立 `fdData` 與載入數據);數字字串之候選原樣落地於 `solve.thsTp`、`solve.thsSl`,現轉為數值.未給、`null`、`undefined` 與有效之數字候選不受影響.
 - 同 `tkid` 已有策略檔時,覆寫前另比對舊檔之 `keys`(舊檔有 `keys` 者);縮寫後 `tid` 相同而 `keys` 不同者原會以等效年化互相覆寫,現 throw `hash collision`.
@@ -284,3 +356,6 @@ await wts.estimFinder(ott, name, symbol, interval, fdOhlc, fdParam, fdData, { ra
 - `solve.timeSolved` is now taken when the strategy file is written, not when the result was evaluated, so `estimKeys` calls `ott()` once per write instead of once per evaluation (with a custom core, an `ott` that cannot return the current time now fails at the first write rather than at the first evaluation). With `useShowLog` not set, the summary fields used only for the log are no longer read.
 
 規則與測試表見 `sgud/rule/rulebook.md`.
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-trade-solve/global.html).
