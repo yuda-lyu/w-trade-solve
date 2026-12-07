@@ -1,15 +1,15 @@
 {
   "name": "w-trade-solve",
-  "version": "2.0.79",
+  "version": "2.0.80",
   "main": "dist/w-trade-solve.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.75",
-    "w-optimization": "^1.0.96",
-    "w-trade-backtest": "^1.1.74",
-    "wsemi": "^1.9.104"
+    "w-data-tdprovide": "^1.0.76",
+    "w-optimization": "^1.0.97",
+    "w-trade-backtest": "^1.1.75",
+    "wsemi": "^1.9.106"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.35"
+    "w-package-tools": "^1.1.36"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
