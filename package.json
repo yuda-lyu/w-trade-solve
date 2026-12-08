@@ -1,13 +1,13 @@
 {
   "name": "w-trade-solve",
-  "version": "2.0.83",
+  "version": "2.0.84",
   "description": "交易策略之參數求解與策略檔產製工具",
   "main": "dist/w-trade-solve.umd.js",
   "dependencies": {
-    "w-data-tdprovide": "^1.0.79",
-    "w-optimization": "^1.0.100",
-    "w-trade-backtest": "^1.1.78",
-    "wsemi": "^1.9.109"
+    "w-data-tdprovide": "^1.0.80",
+    "w-optimization": "^1.0.101",
+    "w-trade-backtest": "^1.1.79",
+    "wsemi": "^1.9.110"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.40"
