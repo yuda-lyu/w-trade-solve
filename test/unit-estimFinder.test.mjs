@@ -55,7 +55,10 @@ let catchMsg = async (pm) => {
         await pm
     }
     catch (err) {
-        return err.message
+        //時間範圍超出資料時, w-data-tdprovide之訊息為固定詞彙, 實際之時間在err.timeStart、err.timeEnd; 併入字串供各案比對所用之預設或覆寫值
+        let ts = err.timeStart === undefined ? '' : ` timeStart[${err.timeStart}]`
+        let te = err.timeEnd === undefined ? '' : ` timeEnd[${err.timeEnd}]`
+        return `${err.message}${ts}${te}`
     }
     throw new Error('未如預期reject')
 }
@@ -80,7 +83,7 @@ describe('estimFinder', function() {
             assert.doesNotMatch(msg, /timeStartData/, `實得: ${msg}`)
         })
 
-        it('資料起始晚於預設timeStart時, 錯誤訊息指出預設之timeStart', async function() {
+        it('資料起始晚於預設timeStart時, 錯誤物件指出預設之timeStart', async function() {
             let dd = buildFdData(fdTmp, 'ts-late', keysNorm, { n: 10, base: Date.UTC(2023, 0, 1) })
             let msg = await catchMsg(estimFinder(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.fdData, { comps: '1,0,0', mode: 'long' }))
             assert.match(msg, /timeStart\[2022-07-01T00:00:00\]/, `實得: ${msg}`)
@@ -150,7 +153,7 @@ describe('estimFinder', function() {
         it('未給opt.comps時由預設組成隨機取一, 挑出之keys非空', async function() {
             //keys非空時通過keys檢核, 續於預設timeEnd超出資料範圍處reject
             for (let i = 0; i < 20; i++) {
-                await assert.rejects(call({ opt: {} }), /timeEnd\[/)
+                assert.match(await catchMsg(call({ opt: {} })), /timeEnd\[/)
             }
         })
 

@@ -111,7 +111,10 @@ let catchMsg = async (pm) => {
         await pm
     }
     catch (err) {
-        return err.message
+        //時間範圍超出資料時, w-data-tdprovide之訊息為固定詞彙, 實際之時間在err.timeStart、err.timeEnd; 併入字串供各案比對所用之預設或覆寫值
+        let ts = err.timeStart === undefined ? '' : ` timeStart[${err.timeStart}]`
+        let te = err.timeEnd === undefined ? '' : ` timeEnd[${err.timeEnd}]`
+        return `${err.message}${ts}${te}`
     }
     throw new Error('未如預期reject')
 }
