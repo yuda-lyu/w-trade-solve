@@ -28,7 +28,7 @@ import { parseLevelNumTradeBounds, tagLevelNumTrade } from './_levelNumTradeBoun
  * @param {Object} settings 輸入策略設定物件
  * @param {Object} summary 輸入回測統計摘要物件，需含numTrade(交易次數)欄位
  * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Array} [opt.levelNumTradeBounds=null] 輸入自訂級距之下界陣列(同calcLevelNumTrade之opt.levelNumTradeBounds；以estimKeys之opt.levelNumTradeBounds求得之策略須給同一設定，可取自策略檔之solve.levelNumTradeBounds)，null或未給為採預設級距，預設null
+ * @param {Array} [opt.levelNumTradeBounds=null] 輸入自訂級距之下界陣列(同calcLevelNumTrade之opt.levelNumTradeBounds；以estimKeys之opt.levelNumTradeBounds求得之策略須給同一設定，可取自策略檔之solve.levelNumTradeBounds)，null、空陣列或未給為採預設級距，預設null
  * @returns {String} 回傳策略儲存檔名字串
  * @example
  *

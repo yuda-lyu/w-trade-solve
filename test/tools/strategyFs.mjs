@@ -1,4 +1,4 @@
-//策略資料夾與策略檔之測試共用工具(unit-estimKeysWriteFail、unit-estimKeysRefuse引用); 本檔不帶.test.中綴, 不會被mocha當測試檔抓取
+//策略資料夾與策略檔之測試共用工具(unit-estimKeysWriteFail、unit-estimKeysRefuse、unit-readStrategies引用); 本檔不帶.test.中綴, 不會被mocha當測試檔抓取
 
 import assert from 'assert'
 import fs from 'fs'
@@ -72,6 +72,23 @@ let withFs = async (patches, fn) => {
 let sysErr = (code, p) => Object.assign(new Error(`${code}: operation failed, open '${p}'`), { code })
 
 
+//failAt, 供withFs之替身: 對路徑fp之第nths次呼叫(1起; 未給為每次)擲出系統錯誤code, 其餘委派原函數; st.hits記錄擲出次數, st.calls記錄對該路徑之呼叫次數, 供斷言注入確實命中
+let failAt = (fp, code, st, nths = null) => (orig) => {
+    st.hits = 0
+    st.calls = 0
+    return (p, ...args) => {
+        if (typeof p === 'string' && path.resolve(p).toLowerCase() === path.resolve(fp).toLowerCase()) {
+            st.calls++
+            if (nths === null || nths.includes(st.calls)) {
+                st.hits++
+                throw sysErr(code, p)
+            }
+        }
+        return orig(p, ...args)
+    }
+}
+
+
 //rejectsFixed, 斷言以固定訊息與code拒絕(codes為允許之code, undefined代表不得有code)
 let rejectsFixed = async (pm, msg, codes, tag = '') => {
     let err = null
@@ -114,6 +131,7 @@ export {
     isUnder,
     withFs,
     sysErr,
+    failAt,
     rejectsFixed,
     listAll,
     holdFile

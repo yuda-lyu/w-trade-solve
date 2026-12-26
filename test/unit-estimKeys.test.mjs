@@ -410,6 +410,36 @@ describe('estimKeys', function() {
             assert.strictEqual(ss[0].data.summary.rEquivalentCumuProfitOrLossFinalNormYear, '50.00%', '既有更佳者不得被覆寫')
         })
 
+        it('跨級距時對新檔名之比較取重跑之等效年化盈虧, 不取評估核心者: 核心較佳而重跑較差者不覆寫, 核心較差而重跑較佳者覆寫', async function() {
+            for (let [tag, eqCore, eqSave, want] of [['a', '90.00%', '33.00%', '50.00%'], ['b', '40.00%', '60.00%', '60.00%']]) {
+                let fdData = path.resolve(fdTmp, 'custom', `s-relevel-by-${tag}`)
+                fs.mkdirSync(fdData, { recursive: true })
+                let tid = genTid(name, '4hr', 'long', keys)
+                let smOld = { numTrade: 30, rWin: '70.00%', uEquityFinal: 1010, rEquivalentCumuProfitOrLossFinalNormYear: '50.00%' }
+                fs.writeFileSync(path.resolve(fdData, genStrategyFileName(name, '4hr', 'long', keys, {}, smOld)), JSON.stringify({
+                    tid,
+                    tkid: `${tid}:12`,
+                    name,
+                    interval: '4hr',
+                    settings: { uIni: 1000, uTrade: 1, rTakeProfit: 0.03, rStopLoss: 0.02, rFee: 0.0005 },
+                    summary: smOld,
+                }), 'utf8')
+                let nCall = 0
+                await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, {
+                    ...optQuick,
+                    funRunStrategyCustom: async () => {
+                        nCall++
+                        return { summary: { ...smStub, rEquivalentCumuProfitOrLossFinalNormYear: eqCore, ...(nCall === 1 ? {} : { numTrade: 0 }) } }
+                    },
+                    useRunStrategyBeforeSave: true,
+                    funRunStrategyCustomBeforeSave: async () => ({ summary: { ...smStub, numTrade: 30, rEquivalentCumuProfitOrLossFinalNormYear: eqSave } }),
+                })
+                let ss = readStrategies(fdData, { readContent: true })
+                assert.strictEqual(ss.length, 1, '不得產生新檔')
+                assert.strictEqual(ss[0].data.summary.rEquivalentCumuProfitOrLossFinalNormYear, want)
+            }
+        })
+
         it('未開useRunStrategyBeforeSave時, funRunStrategyCustomBeforeSave不生效', async function() {
             let smSave = { ...smStub, rEquivalentCumuProfitOrLossFinalNormYear: '33.00%' }
             let { ss } = await call('save-custom-off', {

@@ -7,6 +7,7 @@ import genTid from '../src/genTid.mjs'
 import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
 import cont from '../src/cont.mjs'
 import { buildFdTmp } from './unit-setup.mjs'
+import { withFs, sysErr, failAt, rejectsFixed, holdFile } from './tools/strategyFs.mjs'
 
 
 //規格來源: src/readStrategies.mjs
@@ -22,6 +23,7 @@ import { buildFdTmp } from './unit-setup.mjs'
 //    tid再依cont.dlmSeps切段, 首段為mode, 其餘為ps
 //    tkid為`${tid}:${levelNumTrade}`
 //    opt.readContent為true時以data提供檔案內容
+//    fd之狀態讀不到、列舉失敗, 或須讀內容之策略檔讀取失敗(ENOENT以外)時throw固定訊息'failed to read the strategy folder', 系統有提供錯誤碼時在err.code(規則帳本WS-RS-01、WS-RS-02、WS-RS-04)
 
 
 let fdTmp = buildFdTmp('readStrategies')
@@ -225,7 +227,7 @@ describe('readStrategies', function() {
 
     describe('fromContent選項', function() {
 
-        it("fromContent為'filename'時雜湊檔名不讀內容, 整個主檔名成為tid", function() {
+        it('fromContent為\'filename\'時雜湊檔名不讀內容, 整個主檔名成為tid', function() {
             let fd = buildFd('fc-filename')
             let { fn } = writeStrategyNew(fd, ['aa'], 30, '10%')
 
@@ -236,7 +238,7 @@ describe('readStrategies', function() {
             assert.strictEqual(ss[0].levelNumTrade, '')
         })
 
-        it("fromContent為'content'時舊式檔名亦讀內容, 內容具tid欄位者以內容為準", function() {
+        it('fromContent為\'content\'時舊式檔名亦讀內容, 內容具tid欄位者以內容為準', function() {
             let fd = buildFd('fc-content')
             let keys = ['btc_price_4hr_ma_1day']
             let tid = genTid('btc', '4hr', 'long', keys)
@@ -253,7 +255,7 @@ describe('readStrategies', function() {
             assert.strictEqual(ss[0].tkid, `${tid}:12`)
         })
 
-        it("fromContent為'content'時內容無tid欄位者略過", function() {
+        it('fromContent為\'content\'時內容無tid欄位者略過', function() {
             let fd = buildFd('fc-content-skip')
             writeStrategyLegacy(fd, ['aa'], 30, '10%', {}) //舊檔內容無識別欄位
 
@@ -261,7 +263,7 @@ describe('readStrategies', function() {
             assert.deepStrictEqual(ss, [])
         })
 
-        it("fromContent非三值之一時採'auto'", function() {
+        it('fromContent非三值之一時採\'auto\'', function() {
             let fd = buildFd('fc-fallback')
             let { tid } = writeStrategyNew(fd, ['aa'], 30, '10%')
 
@@ -387,6 +389,316 @@ describe('readStrategies', function() {
 
             let ss = readStrategies(fd, { readContent: true })
             assert.strictEqual(ss[0].data, null)
+        })
+
+    })
+
+    //規格: 讀不到不等於沒有(WS-RS-01、WS-RS-02): 策略庫讀不到時不得回空陣列或少列, 否則以清單重建他處策略者會把少掉之部分一併覆寫掉
+    describe('讀不到時throw, 不當成沒有(WS-RS-01、WS-RS-02、WS-RS-04)', function() {
+
+        let MSG = 'failed to read the strategy folder'
+        let CODES = ['EPERM', 'EBUSY', 'EMFILE']
+
+        //snap, 資料夾內各檔之內容
+        let snap = (fd) => fs.readdirSync(fd).sort().map((v) => [v, fs.readFileSync(path.resolve(fd, v), 'utf8')])
+
+        //quiet, 執行fn並回傳{ r, logs }, 期間之console.log收集而不輸出
+        let quiet = (fn) => {
+            let log0 = console.log
+            let logs = []
+            console.log = (...m) => logs.push(m.join(' '))
+            try {
+                return { r: fn(), logs }
+            }
+            finally {
+                console.log = log0
+            }
+        }
+
+        //buildTwo, 含2個雜湊檔名策略之資料夾, 回傳{ fd, fp }, fp為其中之一
+        let buildTwo = (name) => {
+            let fd = buildFd(name)
+            let { fn } = writeStrategyNew(fd, ['aa'], 30, '10%')
+            writeStrategyNew(fd, ['bb'], 30, '20%')
+            return { fd, fp: path.resolve(fd, fn) }
+        }
+
+        for (let code of CODES) {
+
+            it(`fd之狀態持續讀不到(${code})時throw固定訊息與code, 不回空陣列; 恢復後讀出全部策略`, async function() {
+                let { fd } = buildTwo(`unread-fd-${code}`)
+                let before = snap(fd)
+                let stL = {}
+                let stS = {}
+                await withFs({ lstatSync: failAt(fd, code, stL), statSync: failAt(fd, code, stS) }, () => rejectsFixed((async () => quiet(() => readStrategies(fd)).r)(), MSG, code))
+                assert.deepStrictEqual([stS.hits, stL.hits], [0, 1]) //本身之狀態先查(不以跟隨連結後是資料夾為前提), 該次讀不到即拒收(只有其一讀不到者見下)
+                assert.deepStrictEqual(snap(fd), before)
+                assert.strictEqual(readStrategies(fd).length, 2)
+            })
+
+            it(`列舉失敗(${code}; 狀態讀得到而無法列舉)時throw固定訊息與code, 不回空陣列; 恢復後讀出全部策略`, async function() {
+                let { fd } = buildTwo(`unread-list-${code}`)
+                let before = snap(fd)
+                for (let opt of [{}, { readContent: true }, { fromContent: 'filename' }]) {
+                    let st = {}
+                    await withFs({ readdirSync: failAt(fd, code, st) }, () => rejectsFixed((async () => quiet(() => readStrategies(fd, opt)).r)(), MSG, code, JSON.stringify(opt)))
+                    assert.strictEqual(st.hits, 1, JSON.stringify(opt))
+                }
+                assert.deepStrictEqual(snap(fd), before)
+                assert.strictEqual(readStrategies(fd).length, 2)
+            })
+
+            it(`策略檔內容讀不到(${code})時throw固定訊息與code, 不略過該檔; 恢復後讀出全部策略`, async function() {
+                let { fd, fp } = buildTwo(`unread-file-${code}`)
+                let before = snap(fd)
+                for (let opt of [{}, { fromContent: 'content' }, { readContent: true }, { fromContent: 'filename', readContent: true }]) {
+                    let st = {}
+                    await withFs({ readFileSync: failAt(fp, code, st) }, () => rejectsFixed((async () => readStrategies(fd, opt))(), MSG, code, JSON.stringify(opt)))
+                    assert.strictEqual(st.hits, 1, JSON.stringify(opt))
+                }
+                assert.deepStrictEqual(snap(fd), before)
+                assert.strictEqual(readStrategies(fd).length, 2)
+                assert.ok(readStrategies(fd, { readContent: true }).every((v) => v.data !== null))
+            })
+
+        }
+
+        it('fd之狀態於任一次取得失敗時皆throw, 不回空陣列亦不少列', async function() {
+            let { fd } = buildTwo('unread-nth')
+
+            //n0, 正常時對fd取狀態(lstat)之次數
+            let st = {}
+            await withFs({ lstatSync: failAt(fd, 'EPERM', st, []) }, () => readStrategies(fd))
+            let n0 = st.calls
+            assert.ok(n0 >= 2, `${n0}`)
+
+            //第1次為連結檢測, 第2次為本函數自己之判定(皆帶錯誤碼), 其後為wsemi之列舉(其狀態檢查只回固定字串時無錯誤碼); 皆為本函數之固定訊息
+            for (let i = 1; i <= n0; i++) {
+                let err = null
+                await withFs({ lstatSync: failAt(fd, 'EPERM', st, [i]) }, () => quiet(() => readStrategies(fd)))
+                    .catch((e) => {
+                        err = e
+                    })
+                assert.strictEqual(st.hits, 1, `${i}`)
+                assert.ok(err instanceof Error, `第${i}次: 應throw`)
+                assert.ok(!err.message.includes(path.basename(fd)), `第${i}次: 訊息不帶路徑`)
+                assert.strictEqual(err.message, MSG, `第${i}次`)
+                assert.ok((i <= 2 ? ['EPERM'] : [undefined, 'EPERM']).includes(err.code), `第${i}次: code=${err.code}`)
+            }
+        })
+
+        it('只有策略夾本身之狀態讀不到(跟進連結者讀得到)時throw固定訊息與code, 不報為連結; 確為連結而本身之狀態讀不到者亦同', async function() {
+            let { fd } = buildTwo('unread-self')
+            let link = path.resolve(fdTmp, 'unread-self-link')
+            fs.symlinkSync(fd, link, 'junction')
+            try {
+                for (let p of [fd, link]) {
+                    for (let code of [...CODES, 'EACCES']) {
+                        let st = {}
+                        await withFs({ lstatSync: failAt(p, code, st) }, () => rejectsFixed((async () => quiet(() => readStrategies(p)).r)(), MSG, code, code))
+                        assert.ok(st.hits > 0)
+                    }
+                }
+                assert.throws(() => readStrategies(link), { message: 'invalid fd: must not be a link to a folder' })
+            }
+            finally {
+                fs.rmdirSync(link)
+            }
+            assert.strictEqual(readStrategies(fd).length, 2)
+        })
+
+        it('fd為連結而所指之狀態讀不到時throw, 不當成懸空連結而回空陣列', async function() {
+            let { fd } = buildTwo('unread-link-real')
+            let link = path.resolve(fdTmp, 'unread-link')
+            fs.symlinkSync(fd, link, 'junction')
+            try {
+                let st = {}
+                await withFs({ statSync: failAt(link, 'EPERM', st) }, () => rejectsFixed((async () => quiet(() => readStrategies(link)).r)(), MSG, 'EPERM'))
+                assert.ok(st.hits > 0)
+
+                //只有連結檢測之該次讀不到: 同樣以讀不到之訊息拒收(不當成不是資料夾而往下走)
+                await withFs({ statSync: failAt(link, 'EPERM', st, [1]) }, () => rejectsFixed((async () => quiet(() => readStrategies(link)).r)(), MSG, 'EPERM'))
+                assert.strictEqual(st.hits, 1)
+
+                //首次查時所指不存在(懸空)而其後可讀: 依連結拒收, 不回空陣列
+                await withFs({ statSync: failAt(link, 'ENOENT', st, [1]) }, () => rejectsFixed((async () => quiet(() => readStrategies(link)).r)(), 'invalid fd: must not be a link to a folder', undefined))
+            }
+            finally {
+                fs.rmdirSync(link)
+            }
+            assert.strictEqual(readStrategies(fd).length, 2)
+        })
+
+        it('fd為懸空連結而第2次查所指時才讀不到者亦throw, 不回空陣列', async function() {
+            let gone = path.resolve(fdTmp, 'unread-2nd-target')
+            let link = path.resolve(fdTmp, 'unread-2nd-link')
+            fs.mkdirSync(gone)
+            fs.symlinkSync(gone, link, 'junction')
+            fs.rmdirSync(gone)
+            try {
+                for (let code of CODES) {
+                    let st = {}
+                    await withFs({ statSync: failAt(link, code, st, [2]) }, () => rejectsFixed((async () => quiet(() => readStrategies(link)).r)(), MSG, code, code))
+                    assert.deepStrictEqual([st.calls, st.hits], [2, 1], code)
+                }
+                assert.deepStrictEqual(quiet(() => readStrategies(link)).r, [])
+            }
+            finally {
+                fs.rmdirSync(link)
+            }
+        })
+
+        it('失敗而系統未提供錯誤碼(取狀態、讀策略檔)時同樣throw固定訊息, err不含code欄', async function() {
+            let { fd, fp } = buildTwo('unread-nocode')
+            let noCode = (target) => (orig) => (p, ...args) => {
+                if (typeof p === 'string' && path.resolve(p) === target) {
+                    throw new Error(`x '${p}'`)
+                }
+                return orig(p, ...args)
+            }
+            for (let patches of [{ lstatSync: noCode(fd) }, { statSync: noCode(fd) }, { readFileSync: noCode(fp) }]) {
+                let tag = Object.keys(patches)[0]
+                let err = null
+                await withFs(patches, async () => quiet(() => readStrategies(fd))).catch((e) => {
+                    err = e
+                })
+                assert.ok(err instanceof Error, tag)
+                assert.strictEqual(err.message, MSG, tag)
+                assert.strictEqual('code' in err, false, tag)
+            }
+
+            //只有列舉端自己之判定(第2次取本身之狀態)失敗者亦同
+            let k = 0
+            let second = (orig) => (p, ...args) => {
+                if (typeof p === 'string' && path.resolve(p) === fd) {
+                    k++
+                    if (k === 2) {
+                        throw new Error(`x '${p}'`)
+                    }
+                }
+                return orig(p, ...args)
+            }
+            await assert.rejects(withFs({ lstatSync: second }, async () => quiet(() => readStrategies(fd))), (err) => err.message === MSG && !('code' in err))
+            assert.strictEqual(k, 2)
+        })
+
+        it('取狀態得代表不存在或不可能存在之錯誤碼(ENOENT、ENOTDIR、ELOOP、ENAMETOOLONG)者視為不存在: 印出並回空陣列, 不當成讀不到', async function() {
+            let { fd } = buildTwo('absent-codes')
+            for (let code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG']) {
+                let stL = {}
+                let stS = {}
+                let out = await withFs({ lstatSync: failAt(fd, code, stL), statSync: failAt(fd, code, stS) }, () => quiet(() => readStrategies(fd)))
+                assert.deepStrictEqual(out, { r: [], logs: [`invalid fd[${fd}]`] }, code)
+                assert.ok(stL.hits > 0 && stS.hits > 0, code)
+            }
+            assert.strictEqual(readStrategies(fd).length, 2)
+        })
+
+        it('無效之fd不論型別皆印出並回空陣列, 不因無法轉為文字而拋錯', function() {
+            let bad = {
+                toString: () => {
+                    throw new Error('no text')
+                },
+            }
+            let { proxy, revoke } = Proxy.revocable({}, {})
+            revoke()
+            for (let [fd, text] of [
+                [Symbol('x'), 'Symbol(x)'],
+                [Object.create(null), 'object'],
+                [bad, 'object'],
+                [proxy, 'object'],
+                [undefined, 'undefined'],
+                [10n, '10'],
+                [true, 'true'],
+                [{}, '[object Object]'],
+                [['a', 'b'], 'a,b'],
+            ]) {
+                assert.deepStrictEqual(quiet(() => readStrategies(fd)), { r: [], logs: [`invalid fd[${text}]`] }, text)
+            }
+        })
+
+        it('策略檔被他行程獨占(Windows)時throw而code為EBUSY, 釋放後讀出全部策略', async function() {
+            if (process.platform !== 'win32') {
+                this.skip()
+            }
+            let { fd, fp } = buildTwo('unread-hold')
+            let release = await holdFile(fp, 'exclusive')
+            try {
+                await rejectsFixed((async () => readStrategies(fd))(), MSG, 'EBUSY')
+            }
+            finally {
+                await release()
+            }
+            assert.strictEqual(readStrategies(fd).length, 2)
+        })
+
+        it('判定為資料夾之後、列舉之前該夾被移除時throw固定訊息, 不拋出wsemi之訊息', async function() {
+            let { fd } = buildTwo('unread-gone-fd')
+            let fdMoved = `${fd}-moved`
+            let k = 0
+
+            //fd之第3次lstat(列舉前之檢查)之前移走該夾
+            let move = (orig) => (p, ...args) => {
+                if (typeof p === 'string' && path.resolve(p) === fd) {
+                    k++
+                    if (k === 3) {
+                        fs.renameSync(fd, fdMoved)
+                    }
+                }
+                return orig(p, ...args)
+            }
+            await withFs({ lstatSync: move }, () => rejectsFixed((async () => quiet(() => readStrategies(fd)).r)(), MSG, [undefined, 'ENOENT']))
+            assert.ok(k >= 3, `${k}`)
+            fs.renameSync(fdMoved, fd)
+            assert.strictEqual(readStrategies(fd).length, 2)
+        })
+
+        it('不讀內容之列舉(檔名反解且未給readContent)不受策略檔讀不到影響', async function() {
+            let fd = buildFd('unread-filename')
+            let { fn } = writeStrategyLegacy(fd, ['aa'], 30, '10%')
+            let st = {}
+            let ss = await withFs({ readFileSync: failAt(path.resolve(fd, fn), 'EPERM', st) }, () => readStrategies(fd))
+            assert.strictEqual(ss.length, 1)
+            assert.strictEqual(st.calls, 0)
+        })
+
+        it('對照: 列舉後策略檔已被刪除(ENOENT)者同改前: 讀內容解析者略過, 只取data者data為null', async function() {
+            let { fd, fp } = buildTwo('gone-file')
+            let gone = (orig) => (p, ...args) => {
+                if (typeof p === 'string' && path.resolve(p) === fp) {
+                    throw sysErr('ENOENT', p)
+                }
+                return orig(p, ...args)
+            }
+            let ss = await withFs({ readFileSync: gone }, () => readStrategies(fd))
+            assert.strictEqual(ss.length, 1)
+            assert.deepStrictEqual(ss[0].ps, ['bb'])
+            let sd = await withFs({ readFileSync: gone }, () => readStrategies(fd, { fromContent: 'filename', readContent: true }))
+            assert.strictEqual(sd.length, 2)
+            assert.strictEqual(sd.filter((v) => v.data === null).length, 1)
+        })
+
+        it('對照: 不存在、過長、檔案、懸空連結、含NUL與非字串之fd同改前: 印出並回空陣列', function() {
+            let fp = path.resolve(fdTmp, 'a-file')
+            fs.writeFileSync(fp, 'x', 'utf8')
+            let gone = path.resolve(fdTmp, 'gone-target')
+            let link = path.resolve(fdTmp, 'gone-link')
+            fs.mkdirSync(gone)
+            fs.symlinkSync(gone, link, 'junction')
+            fs.rmdirSync(gone)
+            try {
+                //long, 逾作業系統之路徑長度上限, 取狀態得ENAMETOOLONG(不可能存在, 非讀不到)
+                let long = path.join(fdTmp, ...Array(200).fill('b'.repeat(200)))
+                assert.throws(() => fs.lstatSync(long), { code: 'ENAMETOOLONG' })
+                for (let fd of [path.resolve(fdTmp, 'no-such'), long, fp, path.resolve(fp, 'sub'), link, 'a\0b', '', null, 123]) {
+                    let { r, logs } = quiet(() => readStrategies(fd))
+                    assert.deepStrictEqual(r, [])
+                    assert.deepStrictEqual(logs, [`invalid fd[${fd}]`])
+                }
+            }
+            finally {
+                fs.rmdirSync(link)
+            }
         })
 
     })

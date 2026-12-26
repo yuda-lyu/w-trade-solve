@@ -72,14 +72,14 @@ describe('estimComps', function() {
     describe('comps格式', function() {
 
         it('非3段時throw', async function() {
-            await assert.rejects(call({ comps: '1,2' }), /非預期/)
-            await assert.rejects(call({ comps: '1,2,3,4' }), /非預期/)
-            await assert.rejects(call({ comps: '1' }), /非預期/)
+            await assert.rejects(call({ comps: '1,2' }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
+            await assert.rejects(call({ comps: '1,2,3,4' }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
+            await assert.rejects(call({ comps: '1' }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
         })
 
         it('空段被剔除後不足3段時throw', async function() {
             //wsemi sep會剔除空段, 故'1,,2'僅為2段
-            await assert.rejects(call({ comps: '1,,2' }), /非預期/)
+            await assert.rejects(call({ comps: '1,,2' }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
         })
 
         it('各段前後空白被trim, 不影響解析', async function() {

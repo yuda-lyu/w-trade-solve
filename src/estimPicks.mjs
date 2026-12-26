@@ -48,28 +48,28 @@ import { chkFdData } from './_fsData.mjs'
 let estimPicks = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, funPickKeys, fdData, opt = {}) => {
 
     if (!isestr(name)) {
-        throw new Error(`invalid name[${name}]`)
+        throw new Error('invalid name: must be a non-empty string')
     }
     if (!isestr(symbol)) {
-        throw new Error(`invalid symbol[${symbol}]`)
+        throw new Error('invalid symbol: must be a non-empty string')
     }
     if (!isestr(interval)) {
-        throw new Error(`invalid interval[${interval}]`)
+        throw new Error('invalid interval: must be a non-empty string')
     }
     if (!isestr(fdOhlc)) {
-        throw new Error(`invalid fdOhlc[${fdOhlc}]`)
+        throw new Error('invalid fdOhlc: must be a non-empty string')
     }
     if (!isestr(fdParam)) {
-        throw new Error(`invalid fdParam[${fdParam}]`)
+        throw new Error('invalid fdParam: must be a non-empty string')
     }
     if (!isestr(timeStart)) {
-        throw new Error(`invalid timeStart[${timeStart}]`)
+        throw new Error('invalid timeStart: must be a non-empty string')
     }
     if (!isestr(timeEnd)) {
-        throw new Error(`invalid timeEnd[${timeEnd}]`)
+        throw new Error('invalid timeEnd: must be a non-empty string')
     }
     if (mode !== 'long' && mode !== 'short') {
-        throw new Error(`invalid mode[${mode}]`)
+        throw new Error(`invalid mode: must be 'long' or 'short'`)
     }
     if (!isfun(funPickKeys)) {
         throw new Error(`funPickKeys is not a function`)

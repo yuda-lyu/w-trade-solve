@@ -17,7 +17,7 @@ import { parseLevelNumTradeBounds } from './_levelNumTradeBounds.mjs'
  * @function
  * @param {Number} numTrade 輸入交易次數數值
  * @param {Object} [opt={}] 輸入設定物件，預設{}
- * @param {Array} [opt.levelNumTradeBounds=null] 輸入各級距下界之正整數陣列(數字或整數字串，轉為數值後須嚴格遞增，至多101個)，null或未給為採預設級距，預設null
+ * @param {Array} [opt.levelNumTradeBounds=null] 輸入各級距下界之正整數陣列(數字或整數字串，轉為數值後須嚴格遞增，至多101個)，null、空陣列或未給為採預設級距，預設null
  * @returns {Number} 回傳級距代碼數值
  * @example
  *
@@ -42,7 +42,7 @@ import { parseLevelNumTradeBounds } from './_levelNumTradeBounds.mjs'
 let calcLevelNumTrade = (numTrade, opt = {}) => {
 
     if (!isnum(numTrade)) {
-        throw new Error(`numTrade[${numTrade}] is not a number`)
+        throw new Error('invalid numTrade: must be a number')
     }
     numTrade = cint(numTrade)
 

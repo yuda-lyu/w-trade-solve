@@ -6,6 +6,11 @@
 
 ## 最近一次驗證
 
+- 發布前複驗(晚於 2.0.95;`w-trade-backtest` 下限 ^1.1.90):全套 `npm test` 437 案全綠、0 pending.
+
+
+- 拒絕訊息不含輸入值(WS-FW-08)、寫入前重做比較(WS-FW-09)、空陣列為未給(WS-TP-01、WS-GL-01、WS-GL-04;基準 2.0.95):全套 `npm test` 437 案全綠、0 pending(新增 `unit-rejectMessage` 7 案、`unit-estimKeys` 1 案);改前之 `src` 配 `unit-rejectMessage` 6 案失敗(另 1 案為對照);逐點改回舊寫法 42 項(36 個訊息站點、4 項寫入前之比較、2 項空陣列)皆轉紅(1 項初次存活〔跨級距時以重跑之值比較〕,補案後轉紅);對 2.0.95 之前後對拍(`test/tools/abSolve.mjs`,10 情境、86 檔、含日誌)0 處不同,比對器自驗 5 項皆過.
+- 讀不到不等於沒有(`readStrategies`;連結檢測於策略夾本身或跟隨連結後讀不到時不報為連結、亦不放行,循環連結視為不存在;寫入端四個進入點於建夾之前即以讀不到之訊息拒絕;規則帳本 WS-RS-01 ~ 04、WS-FW-07;基準 2.0.95,wsemi 1.9.127):全套 `npm test` 429 案全綠、0 pending(`unit-readStrategies` 50 案、`unit-estimKeysRefuse` 34 案);改前之 `src` 配新測試 9 案失敗,逐項改回舊寫法 4 項皆轉紅;改動行之機械變異 28 項,存活 3 項皆為等價;有效輸入之前後對拍(10 情境、86 檔)0 處不同.
 - 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`;規則帳本 WS-RD-01 ~ 04;基準 2.0.77):改後全套(`npm test -- --jobs 2`)全綠 400 案、0 pending,連跑 5 次皆同,於另一工作目錄之複本亦 400 全綠(2.0.77 為 379 案);新增 `unit-estimFinderRandom` 21 案;修前紅:2.0.77 之 `src` 連跑新測試檔 20 次,21 案中 15 案紅(11 案 20/20 皆紅;另 4 案因修前之取值依 `Math.random` 而 17 ~ 19/20 紅:選多空、選組成取末個、挑 key 手算、成交量類之取值次序)、6 案綠(回歸守門:`chkFdData` 先於 `chkRandom`、`undefined`／`null` 同未給、候選為 0 個之類別、各類只有一個候選不取值、未給時方向經 `Math.random`〔含只取 1 次〕);其中載入失敗類 1 案(缺 `_random.mjs` 之具名匯出而 `TypeError`)、其餘為斷言失敗;單點變異 40 項(`test/tools/mutRandom.mjs`),39 項皆殺、1 項等價(S13:lodash `sample` 與 `randIntOf` 同式同取值次數,1,000,000 次對拍差異 0)(送審前 32 項時 S4、S5、S11、S12 存活,外審後再補 8 案至 21 案,並增 S15 ~ S22 共 8 項皆殺);前後對拍(`test/tools/abSolve.mjs`,`finder` 以外之 9 情境,含未給 `opt.random` 之 `estimFinder` 連 3 次)對 2.0.77 之 `src` 0 處不同、`Math.random` 之耗用次數相同,比對器自驗 5 項皆正確;eslint 改動與新增之 9 檔 0(`src`、`test` 全樹另有既有之 19 個,在未改之 7 檔);前後對拍之工具另以未給分支之植入變異驗其涵蓋(多取一次 `Math.random`、挑 key 改經 `randIntsNdpOf(Math.random, …)` 皆判不同);另植「未給時挑 key 之後多取一次 `Math.random`」於對拍:差異 27、`Math.random` 耗用 1572 → 1557,判不同(單元之外之第二道);下游策略庫套件之決定性夾具(各類只留 1 個 key、指定 `mode` 與 `comps`、給 `oml.random`)依設計不取值而產出不變(提出端以其全套驗證,本輪未跑他套件);未發布、未提交,`version` 未動.
 - 2026-12-06(求解之效能,Gitea #311:同一次呼叫內重複參數組之記憶、覆寫前比較以已知值為下界、`solve.timeSolved` 只於寫檔時取、日誌摘要只於 `useShowLog` 時組、預建之序列提供者 `opt.provideData`、`opt` 各鍵只讀一次、下界只記實際寫出之值;規則帳本 WS-PF-01 ~ 07;基準 2.0.76):改後全套 `npm test -- --jobs 2` 全綠 379 案、0 pending,於 `npm pack` 解開之目錄亦 379 全綠(新增 `unit-estimKeysPerf` 31 案;`unit-estimKeys`〈inject〉之期望改為「核心評估次數 = 相異策略數」),`unit-estimKeysPerf` 單獨連跑 10 次皆過;修前紅:2.0.76 之 `src` 跑 `unit-estimKeysPerf` 與 `unit-estimKeys` 19 紅 62 綠(紅者為效能各案、〈inject〉與 `opt` 讀取次數 2 案;下界之各案於 2.0.76 本即綠,為「與逐次讀檔相同」之回歸釘住,其中「寫出之摘要不含該欄」一案於本套件修正前紅);前後對拍(`test/tools/abSolve.mjs`,9 情境含 `useShowLog:false` 之真實最佳化、65 檔,固定亂數)對 2.0.76 之 `src` 0 處不同,給 `opt.provideData` 與不給者 0 處不同,比對器自驗 5 項(多檔、少檔、改數字、改日誌判不同,只改時刻欄判相同)與植入記憶回傳值誤差之負對照皆正確;同一對拍之合成情境:`ott()` 呼叫(RGA 預設)36,748 → 1,447 次、策略檔讀取 17,198 → 17 次、自訂評估核心呼叫(加速核心)3,744 → 946 次,寫檔次數皆不變;單點變異 25 項,殺 23、等價 2(另提出端 39 項),下界取寫出內容之變異 8 項皆殺;eslint 只有既有之 1 個 `no-template-curly-in-string`;`npm pack`(`dist` 於複本建置)後乾淨目錄離線安裝,匯出 11 個與 2.0.76 相同、冒煙求解通過;repo 之 `dist` 未重建(發布時產製);未發布、未提交,`version` 未動.
 - 2026-12-04(刪 `src/ott.mjs` 改引用 `w-trade-backtest/src/ott.mjs`、配合回測套件移除 `ott` 參數,規則帳本 WS-DT-01 ~ 05;`package.json` 之 `w-trade-backtest` `^1.1.71`、`wsemi` `^1.9.99`):改前全套 341 案全綠;升版未改碼 343 過 2 紅(即快評呼叫之舊簽章);改後全套 `npm test` 全綠 348 案、0 pending(新增 `unit-hostTz` 7 案);修前紅:`unit-hostTz` 於改前鏡像之紐約主機 3 案;單點變異 6 項皆擊殺;改前改後之輸出對拍(固定亂數與時鐘,17 段求解流程、68 個輸出檔)於台北、UTC、紐約主機 0 處不同,「現在」落於紐約空窗時只有 `timeTest`、`timeSolved` 不同(改前之缺陷);`dist` 以 `toolg/gDistRollup.mjs` 重建,`npm pack` 於乾淨目錄安裝後匯出正常、包內無 `src/ott.mjs`;未發布、未提交,`version` 未動.
@@ -42,10 +47,14 @@
 | 暫存檔改名寫出,內容同原格式 | 已做 | WS-FW-04 | 〈WS-FW-04、WS-FW-05〉 |
 | `readStrategies` 略過暫存檔 | 已做 | WS-FW-05 | 同上 |
 | 舊策略檔讀不出可比較之內容(含口徑 `settings`／`unit`／`timeBasis`／`intervalSec` 無法解讀)時拒寫(`code` 系統碼／`E_PARSE`／`E_READ`) | 已做 | WS-FW-06、WS-BU-08、WS-TB-04 | `unit-estimKeysRefuse`〈WS-FW-06〉 |
-| 策略夾為指向資料夾之連結時寫入端與讀取端皆拒 | 已做 | WS-FW-07 | 〈WS-FW-07〉 |
+| 四個進入點之位置參數、`numTrade`、雜湊碰撞之訊息為固定文字,不含輸入值 | 已做 | WS-FW-08 | `unit-rejectMessage`〈WS-FW-08〉 |
+| 寫入前於同一段同步程式內重讀同名檔並重做優劣比較(存檔前重跑期間他寫入者寫入之較佳策略不被覆寫) | 已做 | WS-FW-09 | `unit-rejectMessage`〈WS-FW-09〉 |
+| 策略夾為指向資料夾之連結時寫入端與讀取端皆拒;跟隨連結後或本身之狀態讀不到者 throw `failed to read the strategy folder`(系統錯誤碼在 `code`),先於載入數據、讀取任何選項與建立資料夾(既有之檔案、尚不存在者之狀態讀不到時亦同) | 已做 | WS-FW-07 | 〈WS-FW-07〉 |
+| `readStrategies` 之策略夾狀態、列舉或須讀之策略檔內容讀不到時 throw `failed to read the strategy folder`(系統有提供錯誤碼時在 `code`),不回空陣列、不少列;不存在(含循環連結)、檔案、非 json 者照舊;無效之 `fd` 不論型別皆印出並回空陣列 | 已做 | WS-RS-01、02、04 | `unit-readStrategies`〈WS-RS-01、WS-RS-02、WS-RS-04〉 |
 
 已知缺口與待辦:
 
+- `readStrategies`:狀態讀不到之子資料夾會被列為檔案(WS-RS-03).
 - 列舉策略資料夾之他套件(非經 `readStrategies` 者)須自行略過 `*.tmp`(只在寫入中或行程被終止後出現).
 - 拒寫即中止整輪求解:既有策略庫若有損毀檔(例如舊版就地覆寫時中斷所留),算到該 `tkid` 之求解會 reject,須人工移除或修復;訊息不帶檔名(固定訊息).
 - 舊檔之身分欄(`tkid`／`name`／`interval`／`keys`)缺漏或型別不合者照舊不比對(WS-KN-02).
@@ -115,7 +124,7 @@
 
 | 項 | 狀態 | 規則帳本 | 測試 |
 |---|---|---|---|
-| 給了而無效即 throw(非陣列、空陣列、元素非有效數字、0、負數、除以 100 取至小數 3 位後為 0),先於建夾與載入數據;數字字串轉為數值落地 | 已做 | WS-TP-01 | `unit-estimKeysGuard`〈WS-TP-01〉 |
+| 未給、`null`、空陣列採預設;給了而無效即 throw(非陣列、元素非有效數字、0、負數、除以 100 取至小數 3 位後為 0),先於建夾與載入數據;數字字串轉為數值落地 | 已做 | WS-TP-01 | `unit-estimKeysGuard`〈WS-TP-01〉 |
 | 入庫篩選門檻(`thNumTrade`、`thRWin`、`thREquivalentCumuProfitOrLossFinalNormYear`)維持無效用預設 | 已做(程式未改,測試固化) | WS-TP-02 | 〈WS-TP-02〉 |
 
 已知缺口與待辦:

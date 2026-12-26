@@ -193,9 +193,9 @@ describe('estimFinder、estimComps之opt.random', function() {
         it('檢測次序: chkFdData先於chkRandom(fdData與opt.random皆無效時得fdData之錯誤; 規則帳本WS-RD-01「位置在chkFdData之後」)', async function() {
             for (let v of [false, 0, 'x']) {
                 let m1 = await catchMsg(estimFinder(ott, name, symbol, interval, d.fdOhlc, d.fdParam, '', { random: v }))
-                assert.strictEqual(m1, 'invalid fdData[]', `estimFinder 值之型別 ${typeof v}`)
+                assert.strictEqual(m1, 'invalid fdData: must be a non-empty string', `estimFinder 值之型別 ${typeof v}`)
                 let m2 = await catchMsg(estimComps(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', '1,0,0', '', { random: v }))
-                assert.strictEqual(m2, 'invalid fdData[]', `estimComps 值之型別 ${typeof v}`)
+                assert.strictEqual(m2, 'invalid fdData: must be a non-empty string', `estimComps 值之型別 ${typeof v}`)
             }
         })
 

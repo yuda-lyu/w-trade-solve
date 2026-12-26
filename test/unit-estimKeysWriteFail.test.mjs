@@ -12,7 +12,7 @@ import { optQuick, stub, capped, isUnder, withFs, sysErr, rejectsFixed, listAll 
 
 
 //規格來源: sgud/rule/rulebook.md 之 WS-FW-01 ~ WS-FW-05 與 src/estimKeys.mjs、src/readStrategies.mjs 之 JSDoc
-//  WS-FW-01 fdData含NUL字元: 各進入點(estimKeys、estimPicks、estimComps、estimFinder)於入口throw `invalid fdData: must not contain a NUL character`, 先於讀取選項、呼叫回呼、載入數據; 非字串之訊息不變
+//  WS-FW-01 fdData含NUL字元: 各進入點(estimKeys、estimPicks、estimComps、estimFinder)於入口throw `invalid fdData: must not contain a NUL character`, 先於讀取選項、呼叫回呼、載入數據; 非字串或空字串者為`invalid fdData: must be a non-empty string`(WS-FW-08)
 //  WS-FW-02 fdData無法建立(或既有者不是資料夾)即reject `invalid fdData: must allow creating the folder`(系統錯誤碼在code), 先於載入數據; 他行程同時建立(回報失敗而夾已存在)不算失敗(指向資料夾之連結見WS-FW-07, unit-estimKeysRefuse)
 //  WS-FW-03 寫策略檔失敗(含序列化失敗)即reject `invalid fdData: must allow writing strategy files`(code同上), 既有檔不變、不留暫存檔、其後不再寫; 改名遇占用類錯誤重試至多10次; 經estimPicks、estimComps、estimFinder與五種演算法一致
 //  WS-FW-04 策略檔以暫存檔改名寫出, 不就地寫目標; 內容為格式化2空白之json
@@ -25,6 +25,9 @@ let MSG_NUL = 'invalid fdData: must not contain a NUL character'
 let MSG_CREATE = 'invalid fdData: must allow creating the folder'
 let MSG_READ = 'invalid fdData: must allow reading existing strategy files'
 let MSG_WRITE = 'invalid fdData: must allow writing strategy files'
+
+//CODES_KIND, 該路徑已有檔案或懸空連結而建不出資料夾時之錯誤碼, 由wsemi之建夾決定: 1.9.125不帶, 其後版本為ENOTDIR(種類不合)
+let CODES_KIND = [undefined, 'ENOTDIR']
 
 let K = 'ma_1day'
 let d = null
@@ -62,10 +65,10 @@ describe('estimKeys之策略資料夾建立與策略檔寫入失敗', function()
 
         let fdNul = () => `${path.resolve(fdTmp, 'nul')}\0x`
 
-        it('estimKeys於入口throw固定訊息(先於載入數據: 數據資料夾不存在亦先得此錯誤), 非字串之訊息不變', async function() {
+        it('estimKeys於入口throw固定訊息(先於載入數據: 數據資料夾不存在亦先得此錯誤), 非字串者另為固定訊息', async function() {
             let dd = dNone()
             await rejectsFixed(solve(fdNul(), {}, dd), MSG_NUL, undefined, 'estimKeys')
-            await assert.rejects(solve(123, {}, dd), (err) => err.message === 'invalid fdData[123]')
+            await assert.rejects(solve(123, {}, dd), (err) => err.message === 'invalid fdData: must be a non-empty string')
             assert.ok(!fs.existsSync(path.resolve(fdTmp, 'nul')))
         })
 
@@ -111,10 +114,10 @@ describe('estimKeys之策略資料夾建立與策略檔寫入失敗', function()
 
     describe('WS-FW-02 建立fdData失敗', function() {
 
-        it('fdData為既有檔案: reject固定訊息(無code), 該檔不變, 先於載入數據', async function() {
+        it('fdData為既有檔案: reject固定訊息(無code或ENOTDIR), 該檔不變, 先於載入數據', async function() {
             let fp = path.resolve(fdTmp, 'is-file')
             fs.writeFileSync(fp, 'keep-me', 'utf8')
-            await rejectsFixed(solve(fp, {}, dNone()), MSG_CREATE, undefined, 'file')
+            await rejectsFixed(solve(fp, {}, dNone()), MSG_CREATE, CODES_KIND, 'file')
             assert.strictEqual(fs.readFileSync(fp, 'utf8'), 'keep-me')
         })
 
@@ -145,7 +148,7 @@ describe('estimKeys之策略資料夾建立與策略檔寫入失敗', function()
             fs.symlinkSync(fdReal, fdLink, 'junction')
             fs.rmdirSync(fdReal)
             try {
-                await rejectsFixed(solve(fdLink, {}, dNone()), MSG_CREATE, [undefined, 'ENOENT', 'EEXIST'], 'dangling')
+                await rejectsFixed(solve(fdLink, {}, dNone()), MSG_CREATE, [...CODES_KIND, 'ENOENT', 'EEXIST'], 'dangling')
                 assert.ok(!fs.existsSync(fdReal))
             }
             finally {
@@ -327,7 +330,7 @@ describe('estimKeys之策略資料夾建立與策略檔寫入失敗', function()
                 assert.strictEqual(listAll(fdOk).length, 1, `${tag} 前提: 正常時寫出策略`)
                 let fpFile = path.resolve(fdTmp, `entry-file-${tag}`)
                 fs.writeFileSync(fpFile, 'f', 'utf8')
-                await rejectsFixed(call(fpFile), MSG_CREATE, undefined, tag)
+                await rejectsFixed(call(fpFile), MSG_CREATE, CODES_KIND, tag)
                 let fdData = path.resolve(fdTmp, `entry-write-${tag}`)
                 await withFs({
                     writeFileSync: (orig) => (p, c, o) => {

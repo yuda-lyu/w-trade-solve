@@ -19,10 +19,10 @@ import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 
 //規格來源: sgud/rule/rulebook.md 之 WS-GL-01 ~ WS-GL-09、WS-KN-01 與 src/estimKeys.mjs、src/calcLevelNumTrade.mjs、src/genStrategyFileName.mjs 之 JSDoc
-//  WS-GL-01 opt.thsCond: 非空陣列且至多1001點, 元素為有效數字或數字字串(isenum), 轉為數值後嚴格遞增; 無效即throw `invalid opt.thsCond: must be a non-empty array of at most 1001 strictly increasing finite numbers`(不含輸入值), 於載入數據、建立fdData之前; null或undefined為未給
+//  WS-GL-01 opt.thsCond: 陣列且至多1001點, 元素為有效數字或數字字串(isenum), 轉為數值後嚴格遞增; 無效即throw `invalid opt.thsCond: must be a non-empty array of at most 1001 strictly increasing finite numbers`(不含輸入值), 於載入數據、建立fdData之前; null、undefined與空陣列為未給
 //  WS-GL-02 給opt.thsCond時: 每個key之可用值為[...格點+vdir, ...格點-vdir](vdir = max(格點絕對值之最大者, 2) * 5), 還原以查表得格點原值(不取捨小數位), 解值>0為'>'、<0為'<'; 解值非可用值者拋`invalid x`
 //  WS-GL-03 給opt.thsCond時策略檔之solve於thsSl之後記轉為數值之thsCond; 未給不記
-//  WS-GL-04 級距設定(estimKeys之opt.levelNumTradeBounds、calcLevelNumTrade與genStrategyFileName之設定物件opt.levelNumTradeBounds): 非空陣列且至多101個, 元素為正整數或整數字串(iseint且>=1), 轉為數值後嚴格遞增; 無效即throw `invalid opt.levelNumTradeBounds: must be a non-empty array of at most 101 strictly increasing positive integers`(不含輸入值); calcLevelNumTrade之第2參數非物件(陣列map等回呼所收之索引)時視為未給
+//  WS-GL-04 級距設定(estimKeys之opt.levelNumTradeBounds、calcLevelNumTrade與genStrategyFileName之設定物件opt.levelNumTradeBounds): null、undefined與空陣列為未給; 給予者須為陣列且至多101個, 元素為正整數或整數字串(iseint且>=1), 轉為數值後嚴格遞增; 無效即throw `invalid opt.levelNumTradeBounds: must be a non-empty array of at most 101 strictly increasing positive integers`(不含輸入值); calcLevelNumTrade之第2參數非物件(陣列map等回呼所收之索引)時視為未給
 //  WS-GL-05 級距代碼 = 不大於交易次數之最大下界, 小於首個下界(含<=0)者為0, 末級距不設上限
 //  WS-GL-06 給級距設定時tkid為`${tid}:${級距}@${下界以逗號串接}`, 檔名為`${mode}_${級距}_${md5(`${coin}:${interval}:${tkid}`)前16碼}.json`
 //  WS-GL-07 同一資料夾混用不同級距設定時互不覆寫(識別與檔名皆不同); 同一級距設定之同tkid照舊以等效年化比較
@@ -145,8 +145,8 @@ describe('estimKeys之條件門檻格點與交易次數級距', function() {
             assert.strictEqual(ss[0].name, `long_12_${md5h(`${name}:${interval}:${c.tid}:12`)}.json`) //既有之雜湊輸入
         })
 
-        it('兩選項為null或undefined時視同未給', async function() {
-            for (let [tag, extra] of [['n', { thsCond: null, levelNumTradeBounds: null }], ['u', { thsCond: undefined, levelNumTradeBounds: undefined }]]) {
+        it('兩選項為null、undefined或空陣列時視同未給', async function() {
+            for (let [tag, extra] of [['n', { thsCond: null, levelNumTradeBounds: null }], ['u', { thsCond: undefined, levelNumTradeBounds: undefined }], ['e', { thsCond: [], levelNumTradeBounds: [] }]]) {
                 let { core } = rec(smOf(30))
                 let { ss } = await runIn(path.resolve(fdTmp, `def-${tag}`), { funRunStrategyCustom: core, ...extra })
                 let c = ss[0].data
@@ -168,13 +168,15 @@ describe('estimKeys之條件門檻格點與交易次數級距', function() {
                 assert.strictEqual(calcLevelNumTrade(n, null), lv, `n ${n} null`)
                 assert.strictEqual(calcLevelNumTrade(n, undefined), lv, `n ${n} undefined`)
                 assert.strictEqual(calcLevelNumTrade(n, { levelNumTradeBounds: null }), lv, `n ${n} bounds null`)
+                assert.strictEqual(calcLevelNumTrade(n, { levelNumTradeBounds: [] }), lv, `n ${n} bounds []`)
             }
         })
 
-        it('genStrategyFileName之新參數為null或undefined時同既有', function() {
+        it('genStrategyFileName之新參數為null、undefined或空陣列時同既有', function() {
             for (let n of [-3, 0, 1, 5, 6, 9, 10, 24, 25, 99, 100, 999, 1000, 4999, 5000, 8000]) {
                 assert.strictEqual(genStrategyFileName('btc', '4hr', 'long', ['aa', 'bb'], {}, { numTrade: n }, { levelNumTradeBounds: null }), genStrategyFileName('btc', '4hr', 'long', ['aa', 'bb'], {}, { numTrade: n }), `n ${n}`)
                 assert.strictEqual(genStrategyFileName('btc', '4hr', 'long', ['aa', 'bb'], {}, { numTrade: n }, {}), genStrategyFileName('btc', '4hr', 'long', ['aa', 'bb'], {}, { numTrade: n }), `n ${n}`)
+                assert.strictEqual(genStrategyFileName('btc', '4hr', 'long', ['aa', 'bb'], {}, { numTrade: n }, { levelNumTradeBounds: [] }), genStrategyFileName('btc', '4hr', 'long', ['aa', 'bb'], {}, { numTrade: n }), `n ${n}`)
             }
         })
 
@@ -255,7 +257,7 @@ describe('estimKeys之條件門檻格點與交易次數級距', function() {
 
         it('無效時reject(訊息固定、不含輸入值), 不建立fdData、不載入數據', async function() {
             let bad = [
-                [], 'abc', {}, 1, true,
+                { length: 0 }, 'abc', {}, 1, true,
                 [1, 1], [2, 1], [0, -0],
                 [NaN], [Infinity], [-Infinity], ['0x10'], [''], ['abc'], [true], [null], [undefined], [[1]], [new Number(1)], [10n],
                 [1, 'x'],
@@ -357,7 +359,7 @@ describe('estimKeys之條件門檻格點與交易次數級距', function() {
         })
 
         it('calcLevelNumTrade與genStrategyFileName: 下界無效時throw(訊息固定、不含輸入值)', function() {
-            let bad = [[], 'x', {}, 3, [0], [-1], [1.5], [1, 1], [3, 2], ['a'], [null], [NaN], [Infinity], [2 ** 53], ['0x10'], [true], [new Number(1)], ['9007199254740993'], Array.from({ length: 102 }, (v, i) => i + 1)]
+            let bad = [{ length: 0 }, 'x', {}, 3, [0], [-1], [1.5], [1, 1], [3, 2], ['a'], [null], [NaN], [Infinity], [2 ** 53], ['0x10'], [true], [new Number(1)], ['9007199254740993'], Array.from({ length: 102 }, (v, i) => i + 1)]
             bad.forEach((v, k) => {
                 assert.throws(() => calcLevelNumTrade(5, lvOpt(v)), (err) => err.message === MSG_BDS, `case ${k}`)
                 assert.throws(() => genStrategyFileName('btc', '4hr', 'long', ['aa'], {}, { numTrade: 5 }, { levelNumTradeBounds: v }), (err) => err.message === MSG_BDS, `case ${k}`)
@@ -451,7 +453,7 @@ describe('estimKeys之條件門檻格點與交易次數級距', function() {
         })
 
         it('無效時reject(訊息固定、不含輸入值), 不建立fdData、不載入數據', async function() {
-            let bad = [[], 'x', {}, 3, [0], [-1], [1.5], [1, 1], [3, 2], ['a'], [null], [NaN], [Infinity], [2 ** 53], ['0x10'], [true], [new Number(1)], Array.from({ length: 102 }, (v, i) => i + 1)]
+            let bad = [{ length: 0 }, 'x', {}, 3, [0], [-1], [1.5], [1, 1], [3, 2], ['a'], [null], [NaN], [Infinity], [2 ** 53], ['0x10'], [true], [new Number(1)], Array.from({ length: 102 }, (v, i) => i + 1)]
             for (let [k, v] of bad.entries()) {
                 let fdData = path.resolve(fdTmp, `l-bad-${k}`)
                 await assert.rejects(estimKeys(ott, name, symbol, interval, path.resolve(fdTmp, 'no-ohlc'), path.resolve(fdTmp, 'no-param'), d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, levelNumTradeBounds: v }), (err) => {

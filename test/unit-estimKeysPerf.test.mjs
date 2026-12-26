@@ -254,7 +254,7 @@ describe('estimKeys 求解之效能(WS-PF)', function() {
             let r = o.s8e
             assert.strictEqual(r.r, 'resolved')
             assert.strictEqual(r.write, 2)
-            assert.strictEqual(r.read, 3, '原檔名讀兩次、級距11之檔名讀一次(無舊檔)')
+            assert.strictEqual(r.read, 4, '原檔名讀三次(A之預查、B之預查與寫入前之比較〔WS-FW-09〕)、級距11之檔名讀一次(A寫入前, 無舊檔)')
             let vs = Object.values(r.files).map((c) => [c.levelNumTrade, c.summary.rEquivalentCumuProfitOrLossFinalNormYear, 'timeBasis' in c.settings])
             assert.deepStrictEqual(vs.sort(), [[11, '33.00%', false], [12, '20.00%', false]])
         })

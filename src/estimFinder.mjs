@@ -46,19 +46,19 @@ import { chkRandom, randIntOf } from './_random.mjs'
 let estimFinder = async (ott, name, symbol, interval, fdOhlc, fdParam, fdData, opt = {}) => {
 
     if (!isestr(name)) {
-        throw new Error(`invalid name[${name}]`)
+        throw new Error('invalid name: must be a non-empty string')
     }
     if (!isestr(symbol)) {
-        throw new Error(`invalid symbol[${symbol}]`)
+        throw new Error('invalid symbol: must be a non-empty string')
     }
     if (!isestr(interval)) {
-        throw new Error(`invalid interval[${interval}]`)
+        throw new Error('invalid interval: must be a non-empty string')
     }
     if (!isestr(fdOhlc)) {
-        throw new Error(`invalid fdOhlc[${fdOhlc}]`)
+        throw new Error('invalid fdOhlc: must be a non-empty string')
     }
     if (!isestr(fdParam)) {
-        throw new Error(`invalid fdParam[${fdParam}]`)
+        throw new Error('invalid fdParam: must be a non-empty string')
     }
     chkFdData(fdData)
 

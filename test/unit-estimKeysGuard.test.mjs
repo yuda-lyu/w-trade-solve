@@ -12,7 +12,7 @@ import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 
 //規格來源: sgud/rule/rulebook.md 之 WS-TP-01、WS-TP-02、WS-KN-02 與 src/estimKeys.mjs 之 JSDoc
-//  WS-TP-01 opt.thsTp、opt.thsSl(止盈止損候選, 百分比): null或undefined為未給(採1至10); 給予者須為非空陣列, 各元素為有效數字(數字或數字字串, 通過即轉為數值使用與落地),
+//  WS-TP-01 opt.thsTp、opt.thsSl(止盈止損候選, 百分比): null、undefined與空陣列為未給(採1至10); 給予者須為陣列, 各元素為有效數字(數字或數字字串, 通過即轉為數值使用與落地),
 //           且除以100取至小數3位後須大於0(即不得為0、負數或小於0.05); 無效即throw `invalid opt.thsTp: must be a non-empty array of positive numbers that stay positive after rounding`(thsSl同式, 不含輸入值), 於建立fdData與載入數據之前
 //  WS-TP-02 opt.thNumTrade、opt.thRWin、opt.thREquivalentCumuProfitOrLossFinalNormYear為入庫之篩選門檻, 無效時改用預設(跨套件規格K3, 不影響下單金額), 不throw
 //  WS-KN-02 同tkid覆寫前, 舊檔之keys(為陣列者)須與本次相同, 不同即throw hash collision(tid由keys縮寫而得, 縮寫後相同而keys不同者其tkid、檔名、name、interval皆同); keys相同者行為不變; 舊檔無keys者不比對
@@ -75,8 +75,8 @@ describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function(
 
     describe('WS-TP-01 opt.thsTp、opt.thsSl之檢測與轉換', function() {
 
-        it('未給、null、undefined時採1至10(同既有): solve記錄預設候選, 各候選之止盈止損皆為0.01至0.1', async function() {
-            for (let [tag, extra] of [['none', {}], ['null', { thsTp: null, thsSl: null }], ['undef', { thsTp: undefined, thsSl: undefined }]]) {
+        it('未給、null、undefined、空陣列時採1至10(同既有): solve記錄預設候選, 各候選之止盈止損皆為0.01至0.1', async function() {
+            for (let [tag, extra] of [['none', {}], ['null', { thsTp: null, thsSl: null }], ['undef', { thsTp: undefined, thsSl: undefined }], ['empty', { thsTp: [], thsSl: [] }]]) {
                 let { ss, seen } = await runIn(path.resolve(fdTmp, `def-${tag}`), extra)
                 assert.ok(ss.length > 0, tag)
                 assert.deepStrictEqual(ss[0].data.solve.thsTp, DEF, tag)
@@ -114,7 +114,7 @@ describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function(
             let sparse = [3, 4]
             sparse.length = 3
             let bad = [
-                'abc', 5, {}, true, '', [], //非陣列、空陣列
+                'abc', 5, {}, true, '', { length: 0 }, //非陣列
                 [0], [-1], ['-3'], [0, 3], [3, 0], ['0'], [-0], //0與負數
                 [NaN], [Infinity], [-Infinity], ['abc'], [''], ['0x10'], ['1e999'], [true], [null], [undefined], [[3]], [{}], [new Number(3)], [10n], //元素非有效數字
                 [0.04], ['0.04'], [0.049], [1e-9], ['1e-400'], //取至小數3位後為0(或下溢)
@@ -197,7 +197,7 @@ describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function(
             assert.strictEqual(old.name, name)
             assert.strictEqual(old.interval, interval)
             await assert.rejects(call(fdData, [K2], '99.00%'), (err) => {
-                assert.match(err.message, /^hash collision: fnStrategy\[long_12_[0-9a-f]{16}\.json\], keysOld differs from keys, tkid\[/)
+                assert.strictEqual(err.message, 'hash collision: the existing strategy file has different keys')
                 assert.ok(!err.message.includes(K1), '訊息不帶keys之值(tkid內為縮寫後之tid, 不含原key)')
                 return true
             })
@@ -265,7 +265,7 @@ describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function(
             }
         })
 
-        it('存檔前重跑使檔名改變後之重檢(第二處checkSavable)亦比對keys: 重跑之檔名已有keys不同之舊檔即throw, 舊檔不變', async function() {
+        it('存檔前重跑使檔名改變後之寫入前比較(第二處checkSavable)亦比對keys: 重跑之檔名已有keys不同之舊檔即throw, 舊檔不變', async function() {
             let fdData = path.resolve(fdTmp, 'kn5')
             //既有: K1於交易次數30(級距12)之檔
             await call(fdData, [K1], '20.00%')
@@ -276,7 +276,7 @@ describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function(
                 funRunStrategyCustom: stub('99.00%', 2),
                 useRunStrategyBeforeSave: true,
                 funRunStrategyCustomBeforeSave: stub('99.00%', 30),
-            }), (err) => /^hash collision: fnStrategy\[long_12_[0-9a-f]{16}\.json\], keysOld differs from keys/.test(err.message))
+            }), (err) => err.message === 'hash collision: the existing strategy file has different keys')
             assert.strictEqual(fs.readFileSync(fp, 'utf8'), before)
             assert.strictEqual(fs.readdirSync(fdData).length, 1)
         })

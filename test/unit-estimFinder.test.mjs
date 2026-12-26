@@ -162,7 +162,7 @@ describe('estimFinder', function() {
         })
 
         it('給予非3段之opt.comps時throw', async function() {
-            await assert.rejects(call({ opt: { comps: '1,2' } }), /非預期/)
+            await assert.rejects(call({ opt: { comps: '1,2' } }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
         })
 
     })

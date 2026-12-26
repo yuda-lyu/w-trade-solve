@@ -59,16 +59,16 @@ describe('calcLevelNumTrade', function() {
     it('非數值時throw', function() {
         assert.throws(() => {
             calcLevelNumTrade('abc')
-        }, /is not a number/)
+        }, { message: 'invalid numTrade: must be a number' })
         assert.throws(() => {
             calcLevelNumTrade(null)
-        }, /is not a number/)
+        }, { message: 'invalid numTrade: must be a number' })
         assert.throws(() => {
             calcLevelNumTrade(undefined)
-        }, /is not a number/)
+        }, { message: 'invalid numTrade: must be a number' })
         assert.throws(() => {
             calcLevelNumTrade(NaN)
-        }, /is not a number/)
+        }, { message: 'invalid numTrade: must be a number' })
     })
 
     it('級距代碼非單調遞增, 但同級距內恆為同一代碼', function() {

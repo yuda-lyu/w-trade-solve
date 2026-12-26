@@ -8,9 +8,11 @@ import estimPicks from '../src/estimPicks.mjs'
 import estimComps from '../src/estimComps.mjs'
 import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
+import { chkNotLinkFolder } from '../src/_fsData.mjs'
+import chkFsResult from 'wsemi/src/chkFsResult.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
-import { optQuick, stub, capped, isUnder, withFs, sysErr, rejectsFixed, listAll, holdFile } from './tools/strategyFs.mjs'
+import { optQuick, stub, capped, isUnder, withFs, sysErr, failAt, rejectsFixed, listAll, holdFile } from './tools/strategyFs.mjs'
 
 
 //規格來源: sgud/rule/rulebook.md 之 WS-FW-06、WS-FW-07 與 src/estimKeys.mjs、src/readStrategies.mjs 之 JSDoc
@@ -18,7 +20,7 @@ import { optQuick, stub, capped, isUnder, withFs, sysErr, rejectsFixed, listAll,
 //           非json、非物件、或須比較時summary.rEquivalentCumuProfitOrLossFinalNormYear非百分比字串者code'E_PARSE'; 空字串(無交易)可比較(視為0); 舊檔不存在照常寫入;
 //           基礎單位或時間口徑可解讀而不同者不比較績效, 照舊覆寫(WS-BU-08、WS-TB-04); settings非物件、unit有值而無法解析(含解析檔取不到)、timeBasis非'open'或'span'、'span'而intervalSec非正整數者同拒(E_PARSE)
 //  WS-FW-07 策略夾本身為指向資料夾之連結(符號連結、junction、掛載點型): 寫入端(四個進入點)reject `invalid fdData: must not be a link to a folder`, readStrategies throw `invalid fd: must not be a link to a folder`,
-//           指向處不變; 上層路徑經連結者、指向已不存在資料夾之連結(寫入端依WS-FW-02、讀取端回空陣列)不在此列
+//           指向處不變; 上層路徑經連結者、指向已不存在資料夾之連結(寫入端依WS-FW-02、讀取端回空陣列)不在此列; 跟隨連結後或本身之狀態讀不到(ENOENT、ENOTDIR、ELOOP、ENAMETOOLONG以外之錯誤)者無從得知是否為連結, 以`failed to read the strategy folder`與系統錯誤碼拒收
 
 
 let fdTmp = path.resolve('./test/_tmp/estimKeysRefuse')
@@ -28,6 +30,7 @@ let MSG_READ = 'invalid fdData: must allow reading existing strategy files'
 let MSG_WRITE = 'invalid fdData: must allow writing strategy files'
 let MSG_LINK_DATA = 'invalid fdData: must not be a link to a folder'
 let MSG_LINK_FD = 'invalid fd: must not be a link to a folder'
+let MSG_LIST = 'failed to read the strategy folder'
 
 let K = 'ma_1day'
 let d = null
@@ -522,6 +525,315 @@ describe('estimKeys之舊策略檔讀取失敗與策略夾為連結之拒收', f
             }
         })
 
+        it('策略夾本身之狀態讀不到(跟進連結者讀得到): 四個進入點皆先於載入數據與呼叫回呼即以讀不到之訊息與code拒收, 不報為連結, 既有檔不變; 恢復後照常', async function() {
+            let t = await mkTarget('unread')
+            let fdLink = path.resolve(fdTmp, 'unread-link')
+            fs.symlinkSync(t.fdReal, fdLink, 'junction')
+            try {
+                let dd = dNone()
+                let called = []
+                let funPickKeys = () => {
+                    called.push('pick')
+                    return [K]
+                }
+                let opt = { ...optQuick, funRunStrategyCustom: capped(stub('99.00%')) }
+                let entries = {
+                    estimKeys: (fd) => solve(fd, opt, dd),
+                    estimPicks: (fd) => estimPicks(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', funPickKeys, fd, opt),
+                    estimComps: (fd) => estimComps(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', '1,0', fd, opt),
+                    estimFinder: (fd) => estimFinder(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, fd, opt),
+                }
+                for (let [k, f] of Object.entries(entries)) {
+                    for (let fd of [t.fdReal, fdLink]) { //實體資料夾, 與確為連結者
+                        for (let code of ['EPERM', 'EACCES', 'EBUSY', 'EMFILE']) {
+                            let st = {}
+                            await withFs({ lstatSync: failAt(fd, code, st) }, () => rejectsFixed(f(fd), MSG_LIST, code, `${k} ${code}`))
+                            assert.ok(st.hits > 0, k)
+                        }
+                    }
+                }
+                assert.deepStrictEqual(called, [])
+                assert.deepStrictEqual(t.snapshot(), t.before)
+                await rejectsFixed(solve(fdLink, opt, dd), MSG_LINK_DATA, undefined, '讀得到之連結照舊報為連結')
+                await solve(t.fdReal, { funRunStrategyCustom: stub('99.00%') })
+                assert.notDeepStrictEqual(t.snapshot(), t.before, '恢復後照常寫入')
+            }
+            finally {
+                rmLink(fdLink)
+            }
+        })
+
+        it('跟隨連結後之狀態讀不到(本身亦讀不到, 或只有本身讀得到): 四個進入點皆先於載入數據與呼叫回呼即以讀不到之訊息與code拒收, 不當成不存在而往下走, 既有檔不變', async function() {
+            let t = await mkTarget('unread-both')
+            let fdLink = path.resolve(fdTmp, 'unread-both-link')
+            let fdNew = path.resolve(fdTmp, 'unread-both-new') //尚不存在者: 狀態讀不到時同樣無從得知
+            fs.symlinkSync(t.fdReal, fdLink, 'junction')
+            try {
+                let dd = dNone()
+                let called = []
+                let funPickKeys = () => {
+                    called.push('pick')
+                    return [K]
+                }
+                let opt = { ...optQuick, funRunStrategyCustom: capped(stub('99.00%')) }
+                let entries = {
+                    estimKeys: (fd) => solve(fd, opt, dd),
+                    estimPicks: (fd) => estimPicks(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', funPickKeys, fd, opt),
+                    estimComps: (fd) => estimComps(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', '1,0', fd, opt),
+                    estimFinder: (fd) => estimFinder(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, fd, opt),
+                }
+                for (let [k, f] of Object.entries(entries)) {
+                    for (let fd of [t.fdReal, fdLink, fdNew]) {
+                        for (let code of ['EPERM', 'EACCES', 'EBUSY', 'EMFILE']) {
+                            for (let both of [true, false]) {
+                                let st = {}
+                                let stL = { hits: 0 }
+                                let patches = { statSync: failAt(fd, code, st), ...(both ? { lstatSync: failAt(fd, code, stL) } : {}) }
+                                await withFs(patches, () => rejectsFixed(f(fd), MSG_LIST, code, `${k} ${code} ${both}`))
+                                assert.deepStrictEqual([stL.hits, st.hits], both ? [1, 0] : [0, 1], k) //本身之狀態先讀, 讀不到即拒收; 本身讀得到者由跟隨後之狀態拒收
+                            }
+                        }
+                    }
+                }
+                assert.deepStrictEqual(called, [])
+                assert.deepStrictEqual(t.snapshot(), t.before)
+                assert.ok(!fs.existsSync(fdNew), '不建立資料夾')
+                await solve(fdNew, { funRunStrategyCustom: stub('99.00%') })
+                assert.strictEqual(listAll(fdNew).length, 1, '恢復後照常建立並寫入')
+            }
+            finally {
+                rmLink(fdLink)
+            }
+        })
+
+        //watchOpt, 以存取器包裝選項物件: 各鍵之讀取次序記於reads, 供斷言策略夾之檢測先於任何選項之讀取
+        let watchOpt = (o) => {
+            let reads = []
+            let opt = {}
+            for (let k of [...Object.keys(o), 'random', 'mode', 'timeStart', 'timeEnd', 'comps', 'funFilterKeysNorm', 'funFilterKeysIndex', 'funFilterKeysVolumn']) {
+                Object.defineProperty(opt, k, {
+                    enumerable: true,
+                    configurable: true,
+                    get: () => {
+                        reads.push(k)
+                        return o[k]
+                    },
+                })
+            }
+            return { opt, reads }
+        }
+
+        //entriesOf, 四個進入點(數據資料夾不存在: 錯誤須先於載入數據), 引數為(fdData, opt)
+        let entriesOf = (dd, funPickKeys) => ({
+            estimKeys: (fd, opt) => estimKeys(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', [K], fd, opt),
+            estimPicks: (fd, opt) => estimPicks(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', funPickKeys, fd, opt),
+            estimComps: (fd, opt) => estimComps(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', '1,0', fd, opt),
+            estimFinder: (fd, opt) => estimFinder(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, fd, opt),
+        })
+
+        it('本身之狀態讀不到而跟隨連結後不是資料夾(既有之檔案、尚不存在、懸空連結): 四個進入點於入口即以讀不到之訊息與code拒收, 不報為建夾失敗, 不建立資料夾, 不讀任何選項; 恢復後照舊', async function() {
+            let fpFile = path.resolve(fdTmp, 'self-file')
+            let fdNew = path.resolve(fdTmp, 'self-new')
+            let fdGone = path.resolve(fdTmp, 'self-gone')
+            let fdLink = path.resolve(fdTmp, 'self-gone-link')
+            fs.writeFileSync(fpFile, 'f', 'utf8')
+            fs.mkdirSync(fdGone)
+            fs.symlinkSync(fdGone, fdLink, 'junction')
+            fs.rmdirSync(fdGone)
+            try {
+                let called = []
+                let entries = entriesOf(dNone(), () => {
+                    called.push('pick')
+                    return [K]
+                })
+                for (let [k, f] of Object.entries(entries)) {
+                    for (let fd of [fpFile, fdNew, fdLink]) {
+                        for (let code of ['EPERM', 'EACCES', 'EBUSY', 'EMFILE']) {
+                            let tag = `${k} ${path.basename(fd)} ${code}`
+                            let st = {}
+                            let { opt, reads } = watchOpt({ ...optQuick, funRunStrategyCustom: stub() })
+                            await withFs({ lstatSync: failAt(fd, code, st) }, () => rejectsFixed(f(fd, opt), MSG_LIST, code, tag))
+                            assert.strictEqual(st.hits, 1, tag)
+                            assert.deepStrictEqual(reads, [], `${tag} 不讀選項`)
+                        }
+                    }
+                }
+                assert.deepStrictEqual(called, [])
+                assert.ok(!fs.existsSync(fdNew), '不建立資料夾')
+                assert.ok(!fs.existsSync(fdGone), '不經懸空連結建立所指之資料夾')
+                assert.strictEqual(fs.readFileSync(fpFile, 'utf8'), 'f')
+                await rejectsFixed(solve(fpFile, {}, dNone()), MSG_CREATE, [undefined, 'EEXIST', 'ENOTDIR'], '讀得到之檔案照舊報為建夾失敗')
+                await solve(fdNew)
+                assert.strictEqual(listAll(fdNew).length, 1, '恢復後照常建立並寫入')
+            }
+            finally {
+                rmLink(fdLink)
+            }
+        })
+
+        it('進入點檢測之後、建夾之前才變為讀不到者: 以讀不到之訊息與code拒收, 不先建出資料夾', async function() {
+            for (let code of ['EPERM', 'EMFILE']) {
+                let fdNew = path.resolve(fdTmp, `late-new-${code}`)
+                let on = false
+                let opt = { ...optQuick, funRunStrategyCustom: stub() }
+                Object.defineProperty(opt, 'thsTp', {
+                    enumerable: true,
+                    get: () => {
+                        on = true
+                        return [3]
+                    },
+                })
+                let dd = dNone()
+                let fail = (orig) => (p, ...args) => {
+                    if (on && typeof p === 'string' && path.resolve(p) === fdNew) {
+                        throw sysErr(code, p)
+                    }
+                    return orig(p, ...args)
+                }
+                await withFs({ lstatSync: fail }, () => rejectsFixed(estimKeys(ott, name, symbol, interval, dd.fdOhlc, dd.fdParam, dd.timeStart, dd.timeEnd, 'long', [K], fdNew, opt), MSG_LIST, code, code))
+                assert.ok(on, '前提: 進入點檢測之後才讀不到')
+                assert.ok(!fs.existsSync(fdNew), `${code} 不建立資料夾`)
+            }
+        })
+
+        it('策略夾之檢測先於任何選項之讀取: 狀態讀不到(本身, 或跟隨連結後)之實體資料夾與連結, 四個進入點皆不讀選項; 對照: 檢測通過者會讀', async function() {
+            let t = await mkTarget('order')
+            let fdLink = path.resolve(fdTmp, 'order-link')
+            fs.symlinkSync(t.fdReal, fdLink, 'junction')
+            try {
+                let entries = entriesOf(dNone(), () => [K])
+                for (let [k, f] of Object.entries(entries)) {
+                    for (let fd of [t.fdReal, fdLink]) {
+                        for (let fn of ['lstatSync', 'statSync']) {
+                            let { opt, reads } = watchOpt({ ...optQuick, funRunStrategyCustom: stub() })
+                            await withFs({ [fn]: failAt(fd, 'EPERM', {}) }, () => rejectsFixed(f(fd, opt), MSG_LIST, 'EPERM', `${k} ${fn}`))
+                            assert.deepStrictEqual(reads, [], `${k} ${fn}`)
+                        }
+                    }
+                    let { opt, reads } = watchOpt({ ...optQuick, funRunStrategyCustom: capped(stub()) })
+                    await f(t.fdReal, opt).catch(() => {}) //數據資料夾不存在而失敗
+                    assert.ok(reads.length > 0, `對照 ${k}`)
+                }
+                assert.deepStrictEqual(t.snapshot(), t.before)
+            }
+            finally {
+                rmLink(fdLink)
+            }
+        })
+
+        it('寫入端之實跑(24案): 對策略夾本身與其下各檔之取狀態與讀檔逐次注入失敗, 較差之新解一律不覆寫, 較佳者為成功取代或reject而舊檔不變; 皆不留暫存檔、不報為連結', async function() {
+            let n = 0
+            let outs = new Set()
+            for (let [tag, rEq] of [['worse', '5.00%'], ['better', '99.00%']]) {
+                for (let fn of ['lstatSync', 'statSync', 'readFileSync']) {
+                    for (let self of [true, false]) {
+                        for (let code of ['EPERM', 'EMFILE']) {
+                            n++
+                            let id = `${tag} ${fn} ${self ? 'folder' : 'files'} ${code}`
+                            let fdData = path.resolve(fdTmp, `live-${n}`)
+                            let s = await seed(fdData)
+                            let hit = (p) => typeof p === 'string' && isUnder(p, fdData) && (path.resolve(p) === fdData) === self
+                            let st = { calls: 0, hits: 0 }
+
+                            //run, nth為注入之次(0起; null為每次), 未給(undefined)為不注入而只計次
+                            let run = async (nth) => {
+                                fs.writeFileSync(s.fp, s.bytes) //還原為種子
+                                st.calls = 0
+                                st.hits = 0
+                                let err = null
+                                let patch = (orig) => (p, ...args) => {
+                                    if (hit(p)) {
+                                        let k = st.calls
+                                        st.calls++
+                                        if (nth === null || nth === k) {
+                                            st.hits++
+                                            throw sysErr(code, p)
+                                        }
+                                    }
+                                    return orig(p, ...args)
+                                }
+                                await withFs({ [fn]: patch }, () => solve(fdData, { funRunStrategyCustom: capped(stub(rEq), 1e9) })).catch((e) => {
+                                    err = e
+                                })
+                                return err
+                            }
+
+                            assert.strictEqual(await run(undefined), null, `${id} 前提: 不注入時成功`)
+                            let n0 = st.calls
+                            for (let nth of [...Array(Math.min(n0, 5)).keys(), null]) {
+                                let err = await run(nth)
+                                assert.strictEqual(st.hits > 0, n0 > 0, `${id} ${nth} 命中`)
+                                assert.deepStrictEqual(listAll(fdData), [s.name], `${id} ${nth} 不留暫存檔`)
+                                if (err !== null) {
+                                    assert.ok([MSG_LIST, MSG_READ, MSG_WRITE, MSG_CREATE].includes(err.message), `${id} ${nth} ${err.message}`)
+                                    assert.strictEqual(err.code, code, `${id} ${nth}`)
+                                }
+                                if (err !== null || tag === 'worse') {
+                                    assertKept(fdData, s, s.bytes, `${id} ${nth}`)
+                                }
+                                else {
+                                    assert.strictEqual(rEqIn(s.fp), rEq, `${id} ${nth} 成功者須已取代`)
+                                }
+                                outs.add(`${tag} ${err === null ? 'ok' : 'reject'}`)
+                            }
+                        }
+                    }
+                }
+            }
+            assert.strictEqual(n, 24)
+            assert.deepStrictEqual([...outs].sort(), ['better ok', 'better reject', 'worse ok', 'worse reject']) //注入確實改變結局, 亦有不受影響者
+        })
+
+        it('連結檢測(chkNotLinkFolder): 所指不存在或不可能存在之錯誤碼不算讀不到(放行), 其餘皆以讀不到之訊息throw; 空字串與含NUL者不查', async function() {
+            let fd = path.resolve(fdTmp, 'codes')
+            fs.mkdirSync(fd, { recursive: true })
+            for (let code of ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG']) {
+                let st = {}
+                await withFs({ statSync: failAt(fd, code, st) }, async () => chkNotLinkFolder(fd, 'fdData'))
+                assert.strictEqual(st.hits, 1, code)
+                await withFs({ lstatSync: failAt(fd, code, st) }, async () => chkNotLinkFolder(fd, 'fdData')) //本身之狀態同一判準
+                assert.strictEqual(st.hits, 1, `${code} 本身`)
+            }
+            let codeUnknown //wsemi之chkFsResult是否轉帶UNKNOWN依其版本而異, 以所裝者實際交出之值為準; 訊息皆相同
+            try {
+                chkFsResult({ error: sysErr('UNKNOWN') }, MSG_LIST)
+            }
+            catch (err) {
+                codeUnknown = err.code
+            }
+            for (let code of ['EPERM', 'EACCES', 'EBUSY', 'EMFILE', 'ENFILE', 'EIO', 'UNKNOWN']) {
+                await withFs({ statSync: failAt(fd, code, {}) }, () => rejectsFixed((async () => chkNotLinkFolder(fd, 'fdData'))(), MSG_LIST, code === 'UNKNOWN' ? codeUnknown : code, code))
+            }
+            for (let p of ['', 'a\0b']) {
+                chkNotLinkFolder(p, 'fd') //空字串與含NUL者不是路徑: 不查而放行, 由呼叫端各自處置(readStrategies照舊回空陣列)
+            }
+        })
+
+        it('求解期間策略夾本身之狀態於任一次讀不到(一次即復原, 或其後皆失敗)者皆不報為連結, 較差之新解不改動既有檔; 進入點檢測之後才讀不到者亦以讀不到之訊息拒收', async function() {
+            let fdData = path.resolve(fdTmp, 'unread-nth')
+            let s = await seed(fdData)
+            let st = {}
+            let run = () => solve(fdData, { funRunStrategyCustom: capped(stub('5.00%'), 1e9) })
+            await withFs({ lstatSync: failAt(fdData, 'EPERM', st, []) }, run)
+            let n0 = st.calls
+            assert.ok(n0 >= 2, `${n0}`)
+            let msgs = []
+            for (let i = 1; i <= n0; i++) {
+                for (let nths of [[i], Array.from({ length: 200 }, (_, j) => i + j)]) {
+                    let err = null
+                    await withFs({ lstatSync: failAt(fdData, 'EPERM', st, nths) }, run).catch((e) => {
+                        err = e
+                    })
+                    assert.ok(st.hits > 0)
+                    assert.notStrictEqual(err && err.message, MSG_LINK_DATA, `第${i}次起 ${nths.length}`)
+                    assert.ok(err === null || err.code === 'EPERM', `第${i}次起 ${nths.length} ${err && err.message}`)
+                    msgs.push(`${i} ${err === null ? '' : err.message}`)
+                    assertKept(fdData, s, s.bytes, `第${i}次起 ${nths.length}`)
+                }
+            }
+            assert.ok(msgs.some((v) => v.startsWith('1 ') && v.endsWith(MSG_LIST)) && msgs.some((v) => !v.startsWith('1 ') && v.endsWith(MSG_LIST)), JSON.stringify(msgs))
+        })
+
         it('上層路徑經連結而策略夾為實體資料夾者照常寫入與讀取', async function() {
             let fdReal = path.resolve(fdTmp, 'parent-target')
             let fdLink = path.resolve(fdTmp, 'parent-link')
@@ -549,7 +861,7 @@ describe('estimKeys之舊策略檔讀取失敗與策略夾為連結之拒收', f
             let fpFile = path.resolve(fdTmp, 'a-file')
             fs.writeFileSync(fpFile, 'f', 'utf8')
             try {
-                await rejectsFixed(solve(fdLink, {}, dNone()), MSG_CREATE, [undefined, 'ENOENT', 'EEXIST'], 'dangling')
+                await rejectsFixed(solve(fdLink, {}, dNone()), MSG_CREATE, [undefined, 'ENOENT', 'EEXIST', 'ENOTDIR'], 'dangling') //錯誤碼由wsemi之建夾決定: 1.9.125不帶, 其後版本以ENOTDIR表示該路徑已有而不是資料夾
                 for (let [tag, fd] of [['dangling', fdLink], ['file', fpFile], ['absent', path.resolve(fdTmp, 'nowhere')], ['undefined', undefined], ['number', 5], ['nul', `${fdTmp}\0x`]]) {
                     assert.deepStrictEqual(readStrategies(fd), [], tag)
                 }

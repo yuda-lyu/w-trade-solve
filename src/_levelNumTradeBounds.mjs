@@ -7,17 +7,17 @@ let LEVEL_BOUNDS_MAX = 101
 
 
 //parseLevelNumTradeBounds(內部用, 不入文件): 交易次數級距之邊界(各級距之下界)之檢測與轉換
-//  null或undefined回傳null(採預設級距, 同既有)
-//  給予者須為非空陣列且至多LEVEL_BOUNDS_MAX個, 各元素為正整數(數字或整數字串, 以iseint判定且>=1), 轉為數值後須嚴格遞增; 各元素只讀取一次(檢測之值即使用之值),
+//  null、undefined與空陣列為未給, 回傳null(採預設級距)
+//  給予者須為陣列且至多LEVEL_BOUNDS_MAX個, 各元素為正整數(數字或整數字串, 以iseint判定且>=1), 轉為數值後須嚴格遞增; 各元素只讀取一次(檢測之值即使用之值),
 //  通過即回傳轉為數值之新陣列(不改呼叫端之陣列); 無效即throw `invalid ${name}: must be a non-empty array of at most 101 strictly increasing positive integers`(不含輸入值)
 let parseLevelNumTradeBounds = (v, name) => {
 
-    if (v === null || v === undefined) {
+    if (v === null || v === undefined || (Array.isArray(v) && v.length === 0)) {
         return null
     }
 
     let msg = `invalid ${name}: must be a non-empty array of at most ${LEVEL_BOUNDS_MAX} strictly increasing positive integers`
-    if (!Array.isArray(v) || v.length === 0 || v.length > LEVEL_BOUNDS_MAX) {
+    if (!Array.isArray(v) || v.length > LEVEL_BOUNDS_MAX) {
         throw new Error(msg)
     }
 

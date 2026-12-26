@@ -45,31 +45,31 @@ import { chkRandom, randIntsNdpOf } from './_random.mjs'
 let estimComps = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, comps, fdData, opt = {}) => {
 
     if (!isestr(name)) {
-        throw new Error(`invalid name[${name}]`)
+        throw new Error('invalid name: must be a non-empty string')
     }
     if (!isestr(symbol)) {
-        throw new Error(`invalid symbol[${symbol}]`)
+        throw new Error('invalid symbol: must be a non-empty string')
     }
     if (!isestr(interval)) {
-        throw new Error(`invalid interval[${interval}]`)
+        throw new Error('invalid interval: must be a non-empty string')
     }
     if (!isestr(fdOhlc)) {
-        throw new Error(`invalid fdOhlc[${fdOhlc}]`)
+        throw new Error('invalid fdOhlc: must be a non-empty string')
     }
     if (!isestr(fdParam)) {
-        throw new Error(`invalid fdParam[${fdParam}]`)
+        throw new Error('invalid fdParam: must be a non-empty string')
     }
     if (!isestr(timeStart)) {
-        throw new Error(`invalid timeStart[${timeStart}]`)
+        throw new Error('invalid timeStart: must be a non-empty string')
     }
     if (!isestr(timeEnd)) {
-        throw new Error(`invalid timeEnd[${timeEnd}]`)
+        throw new Error('invalid timeEnd: must be a non-empty string')
     }
     if (mode !== 'long' && mode !== 'short') {
-        throw new Error(`invalid mode[${mode}]`)
+        throw new Error(`invalid mode: must be 'long' or 'short'`)
     }
     if (!isestr(comps)) {
-        throw new Error(`invalid comps[${comps}]`)
+        throw new Error(`invalid comps: must be a string 'a,b,c' of three counts`)
     }
     chkFdData(fdData)
 
@@ -79,7 +79,7 @@ let estimComps = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart,
     //cs, 例如comps='2,1,0', 此為挑2種norm, 1種index, 0種volumn
     let cs = sep(comps, ',')
     if (size(cs) !== 3) {
-        throw new Error(`comps[${comps}]非預期`)
+        throw new Error(`invalid comps: must be a string 'a,b,c' of three counts`)
     }
     cs = map(cs, cint)
     // console.log('cs', cs)
