@@ -7,12 +7,22 @@ import estimKeys from './estimKeys.mjs'
 import { chkFdData } from './_fsData.mjs'
 
 
+//readFilter, 讀取過濾函數: 未給(undefined或null)回傳null, 給了而非函數即拋錯, 不當成不過濾(過濾決定求解所用之欄位)
+let readFilter = (opt, key) => {
+    let f = get(opt, key, null)
+    if (f !== null && !isfun(f)) {
+        throw new Error(`invalid opt.${key}: must be a function`)
+    }
+    return f
+}
+
+
 /**
  * 由fdParam內全部指標key分類後挑選keys，再率定各key之門檻與止盈止損，求解最佳策略
  *
  * 先由fdParam列舉全部指標key，並依名稱分為3類: 開頭為'index_'者為keysIndex(指數類)、含'_vbs_'者為keysVolumn(成交量類)、其餘為keysNorm(一般類)
  * 分類後各類可經opt內對應之過濾函數再行篩選，接著呼叫funPickKeys由3類挑出待率定之keys，最後交由estimKeys求解
- * name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)或mode非'long'或'short'或funPickKeys非函數時throw
+ * name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)或mode非'long'或'short'或funPickKeys非函數時throw；opt.funFilterKeysNorm、opt.funFilterKeysIndex、opt.funFilterKeysVolumn給予而非函數時亦throw(先於列舉指標key)，undefined與null為未給
  * fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimPicks.test.mjs Github}
@@ -76,9 +86,9 @@ let estimPicks = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart,
     }
     chkFdData(fdData)
 
-    let funFilterKeysNorm = get(opt, 'funFilterKeysNorm', null)
-    let funFilterKeysIndex = get(opt, 'funFilterKeysIndex', null)
-    let funFilterKeysVolumn = get(opt, 'funFilterKeysVolumn', null)
+    let funFilterKeysNorm = readFilter(opt, 'funFilterKeysNorm')
+    let funFilterKeysIndex = readFilter(opt, 'funFilterKeysIndex')
+    let funFilterKeysVolumn = readFilter(opt, 'funFilterKeysVolumn')
 
     //provideData
     let provideData = dataProvide(fdOhlc, fdParam)
@@ -110,13 +120,13 @@ let estimPicks = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart,
     // console.log('keysNorm', keysNorm)
     // console.log(size(keysIndex) + size(keysVolumn) + size(keysNorm))
 
-    if (isfun(funFilterKeysNorm)) {
+    if (funFilterKeysNorm !== null) {
         keysNorm = await funFilterKeysNorm(keysNorm)
     }
-    if (isfun(funFilterKeysIndex)) {
+    if (funFilterKeysIndex !== null) {
         keysIndex = await funFilterKeysIndex(keysIndex)
     }
-    if (isfun(funFilterKeysVolumn)) {
+    if (funFilterKeysVolumn !== null) {
         keysVolumn = await funFilterKeysVolumn(keysVolumn)
     }
 

@@ -237,6 +237,32 @@ describe('estimPicks', function() {
             await assert.rejects(call({ mode: 'buy' }), /invalid mode/)
         })
 
+        it('過濾函數給了而非函數時reject, 先於挑選(WS-RG-03)', async function() {
+            for (let key of ['funFilterKeysNorm', 'funFilterKeysIndex', 'funFilterKeysVolumn']) {
+                for (let v of ['', 'aa', 0, 5, true, false, [], ['btc_4hr_rsi'], {}]) {
+                    let n = 0
+                    let funPickKeys = () => {
+                        n++
+                        return []
+                    }
+                    await assert.rejects(call({ opt: { [key]: v }, funPickKeys }), (err) => {
+                        assert.strictEqual(err.message, `invalid opt.${key}: must be a function`)
+                        return true
+                    })
+                    assert.strictEqual(n, 0)
+                }
+                for (let v of [undefined, null]) {
+                    let got = null
+                    let funPickKeys = (o) => {
+                        got = o
+                        return []
+                    }
+                    await assert.rejects(call({ opt: { [key]: v }, funPickKeys }), /invalid keys/)
+                    assert.strictEqual(got.keysNorm.length + got.keysIndex.length + got.keysVolumn.length, keysParam.length)
+                }
+            }
+        })
+
         it('funPickKeys非函數時reject', async function() {
             await assert.rejects(call({ funPickKeys: null }), /funPickKeys is not a function/)
             await assert.rejects(call({ funPickKeys: 'aa' }), /funPickKeys is not a function/)

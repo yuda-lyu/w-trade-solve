@@ -167,6 +167,44 @@ describe('estimFinder', function() {
 
     })
 
+    describe('範圍選項給了而無效即拒絕, 不改用隨機值或預設(WS-RG-01)', function() {
+
+        //各鍵之無效值(未給者為undefined與null, 另案)與固定訊息; 有效之其他鍵使呼叫於舊行為會走到時間範圍檢核
+        let bads = {
+            mode: ['', 'Long', ' long', 5, true, false, ['short'], { mode: 'long' }],
+            timeStart: ['', 5, 20240101, new Date('2024-01-01T00:00:00Z'), false, ['2022-07-01T00:00:00'], {}],
+            timeEnd: ['', 5, 20240601, new Date('2024-06-01T00:00:00Z'), false, ['2022-07-02T00:00:00'], {}],
+            comps: ['', 5, false, [2, 1, 0], {}, 'x,1,0', '-2,1,0', '2.6,1,0', '0x1,1,0', '1,0,Infinity'],
+        }
+        let msgs = {
+            mode: `invalid mode: must be 'long' or 'short'`,
+            timeStart: 'invalid timeStart: must be a non-empty string',
+            timeEnd: 'invalid timeEnd: must be a non-empty string',
+            comps: `invalid comps: must be a string 'a,b,c' of three counts`,
+        }
+        for (let key of Object.keys(bads)) {
+            it(`opt.${key}`, async function() {
+                for (let v of bads[key]) {
+                    let opt = { mode: 'long', comps: '1,0,0', [key]: v }
+                    await assert.rejects(call({ opt }), (err) => {
+                        assert.strictEqual(err.message, msgs[key], `${key} ${typeof v}`)
+                        return true
+                    })
+                }
+            })
+        }
+
+        it('undefined與null為未給, 其餘選項照常採用', async function() {
+            for (let v of [undefined, null]) {
+                let msg = await catchMsg(call({ opt: { mode: 'long', comps: '1,0,0', timeStart: v, timeEnd: v } }))
+                assert.match(msg, /timeEnd\[2025-04-08T00:00:00\]/, `實得: ${msg}`)
+                let msg2 = await catchMsg(call({ opt: { mode: v, comps: v } }))
+                assert.match(msg2, /timeEnd\[2025-(04-08|10-06)T00:00:00\]/, `實得: ${msg2}`)
+            }
+        })
+
+    })
+
     describe('輸入檢核', function() {
 
         it('name非有效字串時reject', async function() {

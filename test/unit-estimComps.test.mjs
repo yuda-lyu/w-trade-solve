@@ -87,6 +87,21 @@ describe('estimComps', function() {
             await assert.rejects(call({ comps: ' 1 , 0 , 0 ' }), /timeEndData/)
         })
 
+        it('任一段非0以上之整數時throw, 不當成0或取整(WS-RG-02)', async function() {
+            for (let comps of ['x,1,0', '1,x,0', '1,0,x', '-2,1,0', '1,-1,0', '2.6,1,0', '1,0,0.5', '0x1,0,0', 'NaN,0,0', '1,0,Infinity', '1,0,1e999']) {
+                await assert.rejects(call({ comps }), (err) => {
+                    assert.strictEqual(err.message, `invalid comps: must be a string 'a,b,c' of three counts`, comps)
+                    return true
+                })
+            }
+        })
+
+        it('整數之其他寫法照常採用', async function() {
+            for (let comps of ['1,0,0', '01,0,0', '1.0,0,0', '+1,0,0']) {
+                await assert.rejects(call({ comps }), /timeEndData/, comps)
+            }
+        })
+
         it('comps非有效字串時throw', async function() {
             await assert.rejects(call({ comps: '' }), /invalid comps/)
             await assert.rejects(call({ comps: null }), /invalid comps/)
