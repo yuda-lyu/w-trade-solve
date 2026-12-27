@@ -915,17 +915,17 @@ console.log(calcLevelNumTrade(0, opt), calcLevelNumTrade(2, opt), calcLevelNumTr
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>依指標組成comps隨機挑選keys，再率定各key之門檻與止盈止損，求解最佳策略</p>
-<p>comps為以逗號分隔之3個數字字串，依序代表由一般類(keysNorm)、指數類(keysIndex)與成交量類(keysVolumn)各隨機挑選之key個數，例如'2,1,0'代表挑2個一般類、1個指數類與0個成交量類
+<p>comps為以逗號分隔之3個數字字串，依序代表由一般類(keysNorm)、指數類(keysIndex)與成交量類(keysVolumn)各隨機挑選之key個數，例如'2,1,0'代表挑2個一般類、1個指數類與0個成交量類，個數超過該類之key數時取該類全部
 未給予opt.random時各類皆以randomIntsNdpRange不重複隨機取樣，故同一comps每次執行所挑之keys不同
 給予opt.random(產生[0,1)之函數，同w-optimization之opt.random)時，各類改以它做部分Fisher-Yates之不重複取樣(依一般、指數、成交量之序；只剩一個候選之步不呼叫)，並原樣交給最佳化函數，故同一輸入與同一random序列之結果逐位相同(solve.timeSolved與summary.timeTest除外)
-comps非3段時throw，opt.random給了而非函數時throw 'invalid opt.random: must be a function'，其餘檢核與分類邏輯同estimPicks(含fdData之檢測，以及fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject)</p>
+comps非3段、或任一段非0以上之整數(例如'x,1,0'、'-2,1,0'、'2.6,1,0')時throw，opt.random給了而非函數時throw 'invalid opt.random: must be a function'，其餘檢核與分類邏輯同estimPicks(含fdData之檢測，以及fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject)</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimComps.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="estimComps.mjs.html">estimComps.mjs</a>, <a href="estimComps.mjs.html#line45">line 45</a>
+        <a href="estimComps.mjs.html">estimComps.mjs</a>, <a href="estimComps.mjs.html#line46">line 46</a>
     </li></ul></dd>
     
 
@@ -1362,7 +1362,7 @@ await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2
                 </td>
             
 
-            <td class="description last"><p>輸入指標組成字串，為逗號分隔之3個數字，例如'2,1,0'</p></td>
+            <td class="description last"><p>輸入指標組成字串，為逗號分隔之3個0以上整數，例如'2,1,0'</p></td>
         </tr>
 
     
@@ -1575,6 +1575,7 @@ await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2
 <p>供批次探索用之進入點，未指定時mode由'long'與'short'隨機取一，comps由18種預設組成隨機取一，故重複呼叫即可隨機探索各種策略
 未指定時timeStart預設為'2022-07-01T00:00:00'，timeEnd則依mode給予不同值: 做多為'2025-04-08T00:00:00'(須涵蓋暴跌數據)，做空為'2025-10-06T00:00:00'(須涵蓋暴漲數據)，藉此提高率定難度
 給予opt.random(產生[0,1)之函數，同w-optimization之opt.random)時，選多空(未給mode時)、選組成(未給comps時)、各類挑key(estimComps)與最佳化函數之一切隨機取值皆只經它，依序為: 多空1次、組成1次、各類key依一般、指數、成交量之序，其後交由最佳化函數；取整數時只有一個候選者不呼叫(如各類只有1個key而挑1個)；故同一輸入與同一random序列之求解結果逐位相同(solve.timeSolved與summary.timeTest為當下時刻除外)；未給時同既有(Math.random、lodash sample與wsemi randomIntsNdpRange)
+給予opt.mode、opt.timeStart、opt.timeEnd、opt.comps而無效(含空字串)時throw，不改用隨機值或預設，訊息同estimComps；undefined與null為未給
 name、symbol、interval、fdOhlc、fdParam與fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)時throw；opt.random給了而非函數時throw 'invalid opt.random: must be a function'(先於任何取值、建夾與載入數據)
 fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimFinder.test.mjs">Github</a></p></li></ul></dd>
@@ -1583,7 +1584,7 @@ fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="estimFinder.mjs.html">estimFinder.mjs</a>, <a href="estimFinder.mjs.html#line46">line 46</a>
+        <a href="estimFinder.mjs.html">estimFinder.mjs</a>, <a href="estimFinder.mjs.html#line51">line 51</a>
     </li></ul></dd>
     
 
@@ -2014,12 +2015,12 @@ await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入交易方向字串，可選'long'或'short'，未給予時隨機取一，預設''</p></td>
+            <td class="description last"><p>輸入交易方向字串，可選'long'或'short'，未給予時隨機取一，給予而無效時throw，預設null</p></td>
         </tr>
 
     
@@ -2059,7 +2060,7 @@ await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '
                 </td>
             
 
-            <td class="description last"><p>輸入回測起始時間字串，預設'2022-07-01T00:00:00'</p></td>
+            <td class="description last"><p>輸入回測起始時間字串，給予而非有效字串時throw，預設'2022-07-01T00:00:00'</p></td>
         </tr>
 
     
@@ -2094,12 +2095,12 @@ await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入回測結束時間字串，未給予時做多為'2025-04-08T00:00:00'、做空為'2025-10-06T00:00:00'，預設''</p></td>
+            <td class="description last"><p>輸入回測結束時間字串，未給予時做多為'2025-04-08T00:00:00'、做空為'2025-10-06T00:00:00'，給予而非有效字串時throw，預設null</p></td>
         </tr>
 
     
@@ -2134,12 +2135,12 @@ await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '
             
                 <td class="default">
                 
-                    <code>''</code>
+                    <code>null</code>
                 
                 </td>
             
 
-            <td class="description last"><p>輸入指標組成字串，例如'2,1,0'，未給予時由18種預設組成隨機取一，預設''</p></td>
+            <td class="description last"><p>輸入指標組成字串，例如'2,1,0'，未給予時由18種預設組成隨機取一，給予而無效時throw(見estimComps)，預設null</p></td>
         </tr>
 
     
@@ -3638,7 +3639,7 @@ console.log(mShared.stopMode) //策略檔與未給provideData者相同
     <dd class="tag-description"><ul class="dummy"><li><p>由fdParam內全部指標key分類後挑選keys，再率定各key之門檻與止盈止損，求解最佳策略</p>
 <p>先由fdParam列舉全部指標key，並依名稱分為3類: 開頭為'index_'者為keysIndex(指數類)、含'<em>vbs</em>'者為keysVolumn(成交量類)、其餘為keysNorm(一般類)
 分類後各類可經opt內對應之過濾函數再行篩選，接著呼叫funPickKeys由3類挑出待率定之keys，最後交由estimKeys求解
-name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)或mode非'long'或'short'或funPickKeys非函數時throw
+name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)或mode非'long'或'short'或funPickKeys非函數時throw；opt.funFilterKeysNorm、opt.funFilterKeysIndex、opt.funFilterKeysVolumn給予而非函數時亦throw(先於列舉指標key)，undefined與null為未給
 fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimPicks.test.mjs">Github</a></p></li></ul></dd>
     
@@ -3646,7 +3647,7 @@ fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="estimPicks.mjs.html">estimPicks.mjs</a>, <a href="estimPicks.mjs.html#line48">line 48</a>
+        <a href="estimPicks.mjs.html">estimPicks.mjs</a>, <a href="estimPicks.mjs.html#line58">line 58</a>
     </li></ul></dd>
     
 
@@ -6336,7 +6337,7 @@ console.log(readStrategies(fd))
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Dec 26 2026 14:20:51 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Dec 27 2026 10:42:06 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
