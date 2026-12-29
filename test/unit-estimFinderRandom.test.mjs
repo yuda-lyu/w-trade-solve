@@ -9,9 +9,10 @@ import estimKeys from '../src/estimKeys.mjs'
 import { randIntOf, randIntsNdpOf } from '../src/_random.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
+import { withFs, isUnder } from './tools/strategyFs.mjs'
 
 
-//規格來源: src/estimFinder.mjs、src/estimComps.mjs、src/_random.mjs(規則帳本WS-RD-01 ~ WS-RD-04)
+//規格來源: src/estimFinder.mjs、src/estimComps.mjs、src/estimPicks.mjs、src/_random.mjs(規則帳本WS-RD-01 ~ WS-RD-05)
 //  WS-RD-01 opt.random: undefined與null為未給; 給了而非函數(含假值)即throw 'invalid opt.random: must be a function'(不帶值), 先於取值、建夾與載入數據
 //  WS-RD-02 給了時: 選多空(未給mode時)random() < 0.5為long; 選組成(未給comps時)為18種預設之第floor(r * 18)個;
 //    各類挑key為部分Fisher-Yates(第i步與i + floor(r * (m - i))互換, 取前min(n, m)個), 依一般、指數、成交量之序; 只有一個候選之取值不呼叫random;
@@ -19,6 +20,7 @@ import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mj
 //    其後同一函數原樣交給最佳化函數; 整個求解不取用Math.random(未寫策略檔時; 載入後換上之Math.random以進程內之案計數, lodash於載入時捕捉者以子行程之案計數)
 //  WS-RD-03 未給時同既有: 選多空只取1次Math.random; 選組成(lodash sample)與挑key(wsemi randomIntsNdpRange)之取值來源與次序不變(子行程先固定Math.random再載入套件, 與2.0.77之取值方式重算比對; test/tools/unsetRandomPreload.mjs、unsetRandomRun.mjs)
 //  WS-RD-04 同一輸入與同一random序列之策略檔逐位相同(solve.timeSolved、summary.timeTest除外), 換序列則不同
+//  WS-RD-05 指標key依字碼單元排序後才分類與挑選, 同一random序列之結果與檔案系統之列舉順序無關
 //  觀察方式: 替身評估核心(opt.funRunStrategyCustom)記錄每次評估之策略(conds之key與門檻、止盈止損), 由此得挑出之key與最佳化之取值序列
 
 
@@ -285,6 +287,10 @@ describe('estimFinder、estimComps之opt.random', function() {
             let r4 = scripted([0.2, 0.2, 0.2])
             assert.deepStrictEqual(randIntsNdpOf(r4, 10, 13, 3), [10, 11, 12])
             assert.strictEqual(r4.n, 3)
+            //個數大於候選數者只取全部候選(2個候選挑5個 -> 2個, 末步只剩一個候選故只取值1次)
+            let r5 = scripted([0.99])
+            assert.deepStrictEqual(randIntsNdpOf(r5, 10, 11, 5), [11, 10])
+            assert.strictEqual(r5.n, 1)
         })
 
         it('挑key: 部分Fisher-Yates之結果與順序(手算), 依一般、指數之序取值', async function() {
@@ -464,6 +470,30 @@ describe('estimFinder、estimComps之opt.random', function() {
             assert.ok(Object.keys(a).length > 0, '須有策略檔(鑑別前提)')
             assert.deepStrictEqual(b, a)
             assert.notDeepStrictEqual(c, a)
+        })
+
+        it('WS-RD-05 同一序列挑出之key與評估序列不受指標資料夾之列舉順序影響(estimComps、estimFinder)', async function() {
+            let fns = {
+                comps: (o) => comps('2,1,1', path.resolve(fdTmp, 'ord', 'data-strategy'), { ...quickOml, ...o }),
+                finder: (o) => finder(path.resolve(fdTmp, 'ord', 'data-strategy'), { ...quickOml, ...o }),
+            }
+            let orders = [(r) => r, (r) => [...r].reverse(), (r) => [...r.slice(3), ...r.slice(0, 3)]]
+            for (let [tag, fn] of Object.entries(fns)) {
+                let got = []
+                for (let order of orders) {
+                    let { calls, core } = recCore()
+                    await withFs({
+                        readdirSync: (orig) => function (p, ...args) {
+                            let r = orig.call(this, p, ...args)
+                            return isUnder(p, d.fdParam) ? order(r) : r
+                        },
+                    }, () => fn({ funRunStrategyCustom: core, random: mulberry32(21) }))
+                    got.push(JSON.stringify(calls))
+                }
+                assert.ok(got[0].length > 2, `${tag} 須有評估(鑑別前提)`)
+                assert.strictEqual(got[1], got[0], `${tag} 反序`)
+                assert.strictEqual(got[2], got[0], `${tag} 輪轉`)
+            }
         })
 
     })

@@ -1,6 +1,7 @@
 import join from 'lodash-es/join.js'
 import map from 'lodash-es/map.js'
 import cont from './cont.mjs'
+import abbrId from './_abbrId.mjs'
 
 
 /**
@@ -38,13 +39,7 @@ let genSid = (coin, interval, mode, conds) => {
         return `${cond.key}${cond.sym}${cond.th}`
     })
     let sid = join([mode, ...ss], cont.dlmSeps)
-    sid = sid.replaceAll(`${coin}_`, '')
-    sid = sid.replaceAll(`${interval}_`, '')
-    sid = sid.replaceAll(`price_`, 'p_')
-    sid = sid.replaceAll(`index_`, 'i_')
-    sid = sid.replaceAll(`Ohlc_`, 'o_')
-    sid = sid.replaceAll(`Close_`, 'c_')
-    sid = sid.replaceAll(`Volumn_`, 'v_')
+    sid = abbrId(sid, coin, interval)
     // console.log('sid', sid)
     return sid
 }

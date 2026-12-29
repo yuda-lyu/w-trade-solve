@@ -6,7 +6,6 @@ import size from 'lodash-es/size.js'
 import cstr from 'wsemi/src/cstr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import replace from 'wsemi/src/replace.mjs'
-import sep from 'wsemi/src/sep.mjs'
 import cont from './cont.mjs'
 import { chkNotLinkFolder, isFolderToList, listStrategyItems, readStrategyListed, ptnTmpStrategy } from './_fsData.mjs'
 
@@ -36,7 +35,7 @@ let textOf = (v) => {
  *   'filename'為舊式檔名反解: 以主檔名(剔除'.json')依cont.dlmPkgs切段，依序為tid、levelNumTrade與rEquivalentCumuProfitOrLossFinalNormYear，切不出tid者予以略過
  *   'content'為讀取檔內json之tid、tkid、levelNumTrade與summary等欄位(即estimKeys所寫出之策略內容)，非合法json或無tid欄位者予以略過，因需讀檔故較'filename'慢
  *   'auto'(預設)為逐檔判別: 檔名符合genStrategyFileName雜湊格式(`${mode}_${levelNumTrade}_${hash16}.json`)者走'content'，其餘走'filename'，故新舊格式混存時皆可列舉
- * tid依cont.dlmSeps切段，首段為mode，其餘為各key所組成之ps
+ * tid依cont.dlmSeps切段，首段為mode，其餘為各key所組成之ps；切段皆以分隔字串原樣切開，不去各段之前後空白、不略過空段，故ps以分隔字串接回即為tid之key段
  * tkid為`${tid}:${levelNumTrade}`，與estimKeys內用於判斷同組keys與同交易次數級距之組合方式一致
  *
  * Unit Test: {@link https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-readStrategies.test.mjs Github}
@@ -145,8 +144,8 @@ let readStrategies = (fd, opt = {}) => {
             //rEquivalentCumuProfitOrLossFinalNormYear
             let rEquivalentCumuProfitOrLossFinalNormYear = get(data, 'summary.rEquivalentCumuProfitOrLossFinalNormYear', '')
 
-            //ps, mode
-            let ps = sep(tid, cont.dlmSeps)
+            //ps, mode, 依分隔字串原樣切開(不去空白、不略過空段), 使ps與tid一致
+            let ps = tid.split(cont.dlmSeps)
             let mode = get(ps, 0, '')
             ps = drop(ps)
 
@@ -176,9 +175,9 @@ let readStrategies = (fd, opt = {}) => {
         }
         else {
 
-            //qs
+            //qs, 依分隔字串原樣切開(同下方之ps)
             let name = replace(v.name, '.json', '')
-            let qs = sep(name, cont.dlmPkgs)
+            let qs = name.split(cont.dlmPkgs)
 
             //tid
             let tid = get(qs, 0, '')
@@ -191,7 +190,7 @@ let readStrategies = (fd, opt = {}) => {
             //levelNumTrade, rEquivalentCumuProfitOrLossFinalNormYear, ps, mode
             let levelNumTrade = get(qs, 1, '')
             let rEquivalentCumuProfitOrLossFinalNormYear = get(qs, 2, '')
-            let ps = sep(tid, cont.dlmSeps)
+            let ps = tid.split(cont.dlmSeps)
             let mode = get(ps, 0, '')
             ps = drop(ps)
 

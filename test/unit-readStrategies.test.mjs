@@ -113,6 +113,17 @@ describe('readStrategies', function() {
             assert.deepStrictEqual(ss[0].ps, ['p_ma_1day', 'i_rsi_4hr'])
         })
 
+        it('ps依分隔字串原樣切開tid: 各段之前後空白與空段皆保留, 與tid一致(WS-RS-05)', function() {
+            for (let [tag, ks] of [['sp', [' ma ', 'rsi ', '  kd']], ['empty', ['', 'ma', '']], ['near', ['║ ma', 'a║b']]]) {
+                let fd = buildFd(`new-ps-${tag}`)
+                let { tid } = writeStrategyNew(fd, ks, 30, '10%')
+                let ss = readStrategies(fd)
+                assert.strictEqual(ss[0].tid, tid, tag)
+                assert.strictEqual(ss[0].mode, 'long', tag)
+                assert.deepStrictEqual(ss[0].ps, ks, tag)
+            }
+        })
+
         it('內容無tkid欄位時由tid與levelNumTrade組出', function() {
             let fd = buildFd('new-notkid')
             let keys = ['aa']
@@ -203,6 +214,25 @@ describe('readStrategies', function() {
             let s = ss[0]
             let fnRebuild = `${s.tid}${cont.dlmPkgs}${s.levelNumTrade}${cont.dlmPkgs}${s.rEquivalentCumuProfitOrLossFinalNormYear}.json`
             assert.strictEqual(fnRebuild, fn)
+        })
+
+        it('檔名與tid皆依分隔字串原樣切開: 各段之前後空白與空段保留, 由讀回之欄位可重組原檔名(WS-RS-05)', function() {
+            let fd = buildFd('legacy-ps')
+            let fns = [
+                `long${cont.dlmSeps} ma ${cont.dlmSeps}${cont.dlmSeps}rsi${cont.dlmPkgs}12${cont.dlmPkgs}10%.json`,
+                `long${cont.dlmSeps}ma${cont.dlmPkgs}${cont.dlmPkgs}10%.json`, //級距段為空: 不把等效年化當成級距
+            ]
+            fns.forEach((fn) => fs.writeFileSync(path.resolve(fd, fn), '{}', 'utf8'))
+            fs.writeFileSync(path.resolve(fd, `${cont.dlmPkgs}12${cont.dlmPkgs}10%.json`), '{}', 'utf8') //tid段為空: 略過(不以級距為tid)
+
+            let ss = readStrategies(fd)
+            assert.deepStrictEqual(ss.map((s) => s.name).sort(), [...fns].sort())
+            ss.forEach((s) => {
+                assert.strictEqual(`${s.tid}${cont.dlmPkgs}${s.levelNumTrade}${cont.dlmPkgs}${s.rEquivalentCumuProfitOrLossFinalNormYear}.json`, s.name)
+                assert.strictEqual([s.mode, ...s.ps].join(cont.dlmSeps), s.tid)
+            })
+            assert.deepStrictEqual(ss.find((s) => s.name === fns[0]).ps, [' ma ', '', 'rsi'])
+            assert.deepStrictEqual(ss.find((s) => s.name === fns[1]).levelNumTrade, '')
         })
 
     })

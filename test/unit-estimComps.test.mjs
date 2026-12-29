@@ -77,9 +77,13 @@ describe('estimComps', function() {
             await assert.rejects(call({ comps: '1' }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
         })
 
-        it('空段被剔除後不足3段時throw', async function() {
-            //wsemi sep會剔除空段, 故'1,,2'僅為2段
-            await assert.rejects(call({ comps: '1,,2' }), /^Error: invalid comps: must be a string 'a,b,c' of three counts$/)
+        it('空段不略過: 以逗號切開須恰為3段且皆非空, 否則throw(WS-RG-02)', async function() {
+            for (let comps of ['2,,1,0', '2,1,0,', ',2,1,0', '1,,2', '1,0,', ',1,0', '1, ,0', ',,', '2, ,1,0']) {
+                await assert.rejects(call({ comps }), (err) => {
+                    assert.strictEqual(err.message, `invalid comps: must be a string 'a,b,c' of three counts`, comps)
+                    return true
+                })
+            }
         })
 
         it('各段前後空白被trim, 不影響解析', async function() {
@@ -88,7 +92,7 @@ describe('estimComps', function() {
         })
 
         it('任一段非0以上之整數時throw, 不當成0或取整(WS-RG-02)', async function() {
-            for (let comps of ['x,1,0', '1,x,0', '1,0,x', '-2,1,0', '1,-1,0', '2.6,1,0', '1,0,0.5', '0x1,0,0', 'NaN,0,0', '1,0,Infinity', '1,0,1e999']) {
+            for (let comps of ['x,1,0', '1,x,0', '1,0,x', '-2,1,0', '1,-1,0', '2.6,1,0', '1,0,0.5', '0x1,0,0', 'NaN,0,0', '1,0,Infinity', '1,0,1e999', '9007199254740992,0,0']) {
                 await assert.rejects(call({ comps }), (err) => {
                     assert.strictEqual(err.message, `invalid comps: must be a string 'a,b,c' of three counts`, comps)
                     return true
@@ -151,6 +155,31 @@ describe('estimComps', function() {
                 comps: '4,0,0',
                 opt: { funFilterKeysIndex: empty, funFilterKeysVolumn: empty },
             }), /timeEndData/)
+        })
+
+        it('0以上之安全整數皆收, 大於該類key數者取該類全部, 給不給opt.random皆同(WS-RG-02)', async function() {
+            //一般類2個key、指數類1個、成交量類1個; 由替身評估核心取得挑出之key(摘要不過門檻, 不寫檔)
+            for (let n of ['3', '4294967295', '4294967296', '5000000000', '9007199254740991']) {
+                for (let random of [null, () => 0]) {
+                    let ks = null
+                    await call({
+                        timeEnd: d.timeEnd,
+                        comps: `${n},${n},0`,
+                        opt: {
+                            random,
+                            Np: 4,
+                            Nl: 1,
+                            NContiguous: 1,
+                            LocalSearchMethod: 'None',
+                            funRunStrategyCustom: async ({ strategy }) => {
+                                ks = strategy.conds.map((c) => c.key)
+                                return { summary: { numTrade: 0, rWin: '', uEquityFinal: 1000, rEquivalentCumuProfitOrLossFinalNormYear: '' } }
+                            },
+                        },
+                    })
+                    assert.deepStrictEqual([...ks].sort(), [keyNormA, keyNormB, keyIndex].sort(), `${n} ${random === null ? '未給' : '給'}opt.random`)
+                }
+            }
         })
 
     })

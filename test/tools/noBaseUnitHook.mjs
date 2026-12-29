@@ -1,7 +1,6 @@
-//模組解析鉤子(測試用, 經module.register載入): 回測套件以外之模組取用w-trade-backtest/src/之buildBaseUnitNotional.mjs或calcBaseUnitQuantity.mjs時
-//  register之data.mode為'missing'(預設): 解析失敗, 模擬相依之w-trade-backtest為不含兩檔之舊版
-//  register之data.mode為'nodefault': buildBaseUnitNotional.mjs改解析為無預設匯出之模組, 模擬該檔存在而預設匯出不是函數
-//  register之data.mode為'stub': buildBaseUnitNotional.mjs改解析為替身(檢測同真實, 但回傳之unit(轉型後之選項)改為固定之另一組值), 用於驗「落地之unit取自buildBaseUnitNotional之回傳」(WS-BU-02)
+//模組解析鉤子(測試用, 經module.register載入): 回測套件以外之模組取用w-trade-backtest/src/buildBaseUnitNotional.mjs時
+//  register之data.mode為'missing'(預設): 解析失敗, 模擬相依之w-trade-backtest為不含該檔之舊版
+//  register之data.mode為'stub': 改解析為替身(檢測同真實, 但回傳之unit(轉型後之選項)改為固定之另一組值), 用於驗「落地之unit取自buildBaseUnitNotional之回傳」(WS-BU-02)
 //  回測套件內部之相對取用不受影響
 let mode = 'missing'
 export async function initialize(data) {
@@ -18,10 +17,7 @@ export async function resolve(specifier, context, nextResolve) {
         let code = `import real from ${JSON.stringify(r.url)}\nexport default (unit, name) => {\n    let r = real(unit, name)\n    return { ...r, unit: { rule: { stepSize: 0.01, minQty: 0.02, minNotional: 30 }, buffer: 0.25, units: 3 } }\n}\n`
         return { url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true }
     }
-    if (mode === 'nodefault' &&/\/w-trade-backtest\/src\/buildBaseUnitNotional\.mjs$/.test(r.url)) {
-        return { url: 'data:text/javascript,export const notDefault = 1', shortCircuit: true }
-    }
-    if (mode === 'missing' && /\/w-trade-backtest\/src\/(buildBaseUnitNotional|calcBaseUnitQuantity)\.mjs$/.test(r.url)) {
+    if (mode === 'missing' && /\/w-trade-backtest\/src\/buildBaseUnitNotional\.mjs$/.test(r.url)) {
         let err = new Error(`Cannot find module '${specifier}' (simulated by test hook)`)
         err.code = 'ERR_MODULE_NOT_FOUND'
         throw err

@@ -11,16 +11,16 @@
 | 研究用本金與基礎單位(`estimKeys` 之 `opt.uIni`、`opt.unit`) | WS-BU-01 ~ WS-BU-08 | 本檔 §1 |
 | 測試表 | — | 本檔 §2 |
 | 條件門檻之格點與交易次數之級距(`estimKeys` 之 `opt.thsCond`、`opt.levelNumTradeBounds`;`calcLevelNumTrade`、`genStrategyFileName` 之級距設定) | WS-GL-01 ~ WS-GL-09 | 本檔 §3 |
-| 鍵名與期別(不依賴特定期別;期別標籤依實際時間跨度換算之鍵名;覆寫前比對舊檔之 `keys`) | WS-KN-01 ~ WS-KN-02 | 本檔 §4 |
+| 鍵名與期別(不依賴特定期別;期別標籤依實際時間跨度換算之鍵名;覆寫前比對舊檔之 `keys`;不得含 `tid` 之分隔字串) | WS-KN-01 ~ WS-KN-03 | 本檔 §4 |
 | 每根 K 線之秒數與時間口徑(`estimKeys` 之 `opt.intervalSec`、`opt.timeBasis`) | WS-TB-01 ~ WS-TB-05 | 本檔 §5 |
 | 止盈止損候選(`estimKeys` 之 `opt.thsTp`、`opt.thsSl` 之檢測;入庫篩選門檻維持無效用預設) | WS-TP-01 ~ WS-TP-02 | 本檔 §6 |
 | 列舉層數(呼叫 wsemi 列舉函數須明給層數;`readStrategies`) | WS-FL-01 | 本檔 §8 |
-| 策略資料夾之建立、策略檔寫入與讀舊檔(寫入失敗不靜默、暫存檔改名、`fdData` 之 NUL、讀取端略過暫存檔、舊檔讀不出拒寫、策略夾不得為連結) | WS-FW-01 ~ WS-FW-07 | 本檔 §9 |
+| 策略資料夾之建立、策略檔寫入與讀舊檔(寫入失敗不靜默、暫存檔改名、`fdData` 之 NUL、讀取端略過暫存檔、舊檔讀不出拒寫、策略夾不得為連結、訊息不含輸入值、寫入前重做比較、以存檔前重跑之成績決定入庫) | WS-FW-01 ~ WS-FW-10 | 本檔 §9 |
 | 日期與時間之處理(日期函數取自 wsemi、台北「現在」字串、`solve.timeSolved`、時區時間函數不自留複本、回測套件移除 `ott` 參數) | WS-DT-01 ~ WS-DT-05 | 本檔 §10 |
 | 求解之效能(重複之設計變數組不再評估、覆寫前比較之下界、求解時間與日誌摘要只在需要時取、預建之序列提供者 `opt.provideData`、`opt` 每鍵只讀一次) | WS-PF-01 ~ WS-PF-07 | 本檔 §11 |
-| 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`:檢測、取值之次序與公式、原樣交給最佳化函數、未給時之路徑不變) | WS-RD-01 ~ WS-RD-04 | 本檔 §12 |
+| 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`:檢測、取值之次序與公式、原樣交給最佳化函數、未給時之路徑不變;候選之指標 key 先排序) | WS-RD-01 ~ WS-RD-05 | 本檔 §12 |
 | 求解之範圍(`estimFinder` 之方向、期間、組成,`estimComps` 之三段計數,`estimPicks` 之過濾函數:給了而無效即拒) | WS-RG-01 ~ WS-RG-03 | 本檔 §14 |
-| 讀不到不等於沒有(列舉端之狀態與策略檔內容讀不到即 throw;`fsIsFolder`、`statSync` 站點全集;列舉失敗之訊息) | WS-RS-01 ~ WS-RS-04 | 本檔 §13 |
+| 讀不到不等於沒有(列舉端之狀態與策略檔內容讀不到即 throw;`fsIsFolder`、`statSync` 站點全集;列舉失敗之訊息;`tid` 與舊式檔名原樣切開) | WS-RS-01 ~ WS-RS-05 | 本檔 §13 |
 
 ## 分冊索引
 
@@ -42,7 +42,9 @@
 - `intervalSec` 與 K 線之實際間距不符時,本套件與回測套件皆不檢查(提案 §12 第 4 點);檢查之落點宜在回測套件.
 - 其餘入庫篩選門檻(`thNumTrade`、`thRWin`、`thREquivalentCumuProfitOrLossFinalNormYear`)無效時採預設、元素不報(WS-TP-02;提案 §12 第 2 點除 `thsTp`／`thsSl` 外).
 - 格點之形式(顯式陣列,各 key 共用)、混用級距設定是否硬性阻擋(不阻擋、識別內帶設定):提出方已裁定,照提案.
-- `opt.unit` 之動態載入(WS-BU-06,載入失敗拋 `opt.unit requires w-trade-backtest >= 1.1.40 …`)為既有之舊版容忍分支;回測套件下限已 ≥ 1.1.43 後該分支實際不可達,依主控「未給 `unit` 不載入該檔」之裁定保留(舊策略檔含 `unit` 而須解讀者另依 WS-FW-06 載入),是否改靜態匯入待裁定.
+- **共用 `opt.provideData` 而每次時間窗不同者之快取累積**:`w-data-tdprovide` 依時間窗快取過濾後之序列而不自行釋放,由呼叫端定期呼叫其 `clear()`(README〈求解之效能〉已載;本套件不代為清除,提供者由呼叫端擁有).
+- **求解耗時隨 key 數之成長**:屬最佳化方法之本質,不修.2026-12-29 以 5、10、20 個 key、`Np` 1 與 4 量測:使用局部搜尋者(各演算法之預設)「評估次數 × key 數」於 key 數每加倍時約為 3.5～4.5 倍;`LocalSearchMethod: 'None'` 者評估次數大致不變.
+- **評估核心低估之策略不入庫**(WS-FW-10):存檔前重跑之前以評估核心之成績略過重跑,核心低於門檻或不高於既有策略而重跑會較佳者不會被重跑;為省去每次皆重跑之代價而刻意保留.
 
 ## 10. 日期與時間之處理
 

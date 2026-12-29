@@ -1,8 +1,7 @@
 import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
-import { execFileSync, spawnSync } from 'child_process'
-import nodeModule from 'module'
+import { execFileSync } from 'child_process'
 import estimKeys from '../src/estimKeys.mjs'
 import estimPicks from '../src/estimPicks.mjs'
 import estimComps from '../src/estimComps.mjs'
@@ -387,17 +386,6 @@ describe('estimKeys之舊策略檔讀取失敗與策略夾為連結之拒收', f
                 assert.strictEqual(rEqIn(fp), '5.00%', tag)
                 assert.strictEqual(listAll(fdData).length, 1, tag)
             }
-        })
-
-        it('舊檔有unit而回測套件取不到buildBaseUnitNotional(子行程以解析鉤子模擬): 未給unit之本次亦reject(E_PARSE), 舊檔不變', function() {
-            if (typeof nodeModule.register !== 'function') {
-                this.skip()
-            }
-            let r = spawnSync(process.execPath, [path.resolve('./test/tools/noBaseUnitRun.mjs'), path.resolve(fdTmp, 'nobu-old'), 'oldunit'], { windowsHide: true, encoding: 'utf8', timeout: 25000 })
-            assert.strictEqual(r.status, 0, r.stderr)
-            let out = JSON.parse(r.stdout.trim().split('\n').pop())
-            assert.strictEqual(out.hook, 'blocked', '前提: 鉤子生效')
-            assert.deepStrictEqual(out.oldUnit, { message: MSG_READ, code: 'E_PARSE', kept: true, nFiles: 1 })
         })
 
     })

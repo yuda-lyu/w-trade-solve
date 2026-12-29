@@ -64,6 +64,16 @@ describe('genTid', function() {
         assert.strictEqual(tid, `long${d}btcma1day`)
     })
 
+    it('coin或interval之樣式與固定縮寫之鍵相同時, 先剔除而不轉為縮寫(替換依序進行)', function() {
+        assert.strictEqual(genTid('price', '4hr', 'long', ['price_a', 'index_b']), `long${d}a${d}i_b`)
+        assert.strictEqual(genTid('btc', 'index', 'long', ['price_a', 'index_b']), `long${d}p_a${d}b`)
+    })
+
+    it('剔除coin與interval後所成之樣式仍依序替換', function() {
+        //剔除'btc_'後'pribtc_ce_a'成為'price_a', 其後轉為'p_a'; 剔除'btc_'後'4hbtc_r_c'成為'4hr_c', 其後剔除
+        assert.strictEqual(genTid('btc', '4hr', 'long', ['pribtc_ce_a', '4hbtc_r_c']), `long${d}p_a${d}c`)
+    })
+
     it('key未含coin前綴時不受剔除影響', function() {
         let tid = genTid('eth', '1hr', 'long', ['btc_ma'])
         assert.strictEqual(tid, `long${d}btc_ma`)

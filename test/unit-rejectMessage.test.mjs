@@ -7,11 +7,15 @@ import estimComps from '../src/estimComps.mjs'
 import estimFinder from '../src/estimFinder.mjs'
 import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
 import genStrategyFileName from '../src/genStrategyFileName.mjs'
+import readStrategies from '../src/readStrategies.mjs'
+import cont from '../src/cont.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
+import { capped } from './tools/strategyFs.mjs'
 
 
-//規格來源: sgud/rule/rulebook.md 之 WS-FW-08、WS-FW-09
+//規格來源: sgud/rule/rulebook.md 之 WS-FW-08、WS-FW-09、WS-KN-03
+//  WS-KN-03 estimKeys之任一key不可含tid之分隔字串(無法由tid還原各key), 含者以固定訊息拒絕
 //  WS-FW-08 拒絕訊息為固定文字, 不含輸入值: 四個進入點之位置參數(`invalid <名稱>: must be …`)、calcLevelNumTrade之numTrade、覆寫前之雜湊碰撞
 //  WS-FW-09 寫入策略檔之前(有存檔前重跑者為重跑結束之後), 於同一段同步程式內重讀同名檔並重做優劣比較, 其間他寫入者寫入之較佳策略不被覆寫
 
@@ -98,6 +102,26 @@ describe('拒絕訊息之固定文字與寫入前之重做比較', function() {
                 await assert.rejects(fns.estimComps({ ...base, comps: v }), { message: want.comps })
             }
             assert.equal(fs.existsSync(base.fdData), false)
+        })
+
+        it('estimKeys之任一key含tid之分隔字串(或結尾與其後之分隔字串相連)者以固定訊息拒絕, 不建fdData(WS-KN-03)', async function() {
+            let fdData = path.resolve(fdTmp, 'sep-none')
+            let core = capped(async () => smOf('20.00%'))
+            for (let ks of [[`a${cont.dlmSeps}b`], [K1, `a${cont.dlmSeps}b`], [`a${cont.dlmSeps}`], [cont.dlmSeps], ['a ║', K1], [K1, 'a ║']]) {
+                await assert.rejects(solve(fdData, { funRunStrategyCustom: core }, ks), { message: `invalid keys: must not contain the separator ' ║ '` }, JSON.stringify(ks))
+            }
+            //先於選項之檢測與fdData之檢測
+            await assert.rejects(solve('', { uIni: -1 }, ['a ║ b']), { message: `invalid keys: must not contain the separator ' ║ '` })
+            assert.equal(fs.existsSync(fdData), false)
+        })
+
+        it('對照: 只含分隔字元而不成分隔字串之key照常求解, 且可由readStrategies還原(WS-KN-03)', async function() {
+            let fdData = path.resolve(fdTmp, 'sep-near')
+            let ks = ['a║b', '║ c', ' d ']
+            await solve(fdData, { funRunStrategyCustom: async () => smOf('20.00%') }, ks)
+            let ss = readStrategies(fdData)
+            assert.equal(ss.length, 1)
+            assert.deepEqual(ss[0].ps, ks)
         })
 
         it('calcLevelNumTrade之numTrade無效時之訊息為固定文字', function() {

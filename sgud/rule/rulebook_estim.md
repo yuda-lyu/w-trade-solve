@@ -10,7 +10,7 @@
   - 盤點:`git grep -n "uIni" src/estimKeys.mjs`.站點全集:選項解析 1 處(已套)、`strategy.settings.uIni` 1 處(已套);`src/calcFitness.mjs` 讀 `settings.uIni` 但與本金之絕對值無關(WS-BU-04).
   - 測試:`unit-estimKeysBaseUnit`〈S1〉〈S4〉〈S5〉〈K4〉〈S7〉.
 - **WS-BU-02 `opt.unit` 之檢測、轉型與落地**:`opt.unit = { rule, buffer, units }`(介面同 `w-trade-backtest` ≥ 1.1.40 之 `settings.unit`).`null`／`undefined` 視為未給;非一般物件 throw `invalid opt.unit: must be an object`.給予時先 `cloneDeep` 取一次各欄之值(其後檢測與轉換皆用此副本,檢測之值即使用之值),再以 `buildBaseUnitNotional(unit, 'opt.unit')` 檢測(與回測各路徑檢測 `settings.unit` 者同一函數;其訊息以 `invalid opt.unit` 起頭、不帶值;**不另加型別限制**);通過後以其回傳之轉型後選項 `bu.unit`(`rule.stepSize`／`minQty`／`minNotional`、`buffer`、`units` 皆為數值,`buffer`、`units` 為 `null` 或未給者已補 0.1 與 1,不寫入 `null`)覆蓋副本之對應欄位(`Object.assign(unit.rule, bu.unit.rule)`、`unit.buffer`、`unit.units`;**本套件不另自行轉換**);交易規則之其他欄(查得時刻、來源等)與 `unit` 之其他欄原樣保留(只覆蓋該五值,不以回傳物件整個取代);寫入策略之 `settings.unit`(鍵序:既有五鍵 `uIni, uTrade, rTakeProfit, rStopLoss, rFee` 後接 `unit`;**每個策略各一份副本**,為一般物件;不改呼叫端物件).`settings.uTrade` 維持 1(鍵與鍵序不變,給 `unit` 時回測不讀).評估(`runStrategy`、`funRunStrategyCustom`、存檔前重跑)皆以此 `settings`,不另傳參數;自訂評估核心須依 `strategy.settings.unit` 計每單名義.未給時 `settings` 與既有逐位相同.
-  - **落地之 `unit` 取自回測套件之回傳**(2026-11-19 起;回測套件 ≥ 1.1.43 之 `buildBaseUnitNotional` 回傳 `unit`):不偏離回測套件之解析、檢測之值即使用之值(K4);結果與先前(本套件以 `cdbl`、`cint` 自行轉換)逐位相同.測試〈U1〉以子行程把 `buildBaseUnitNotional` 換成「檢測同真實、回傳之 `unit` 為另一組值」之替身,斷言落地者為替身之回傳(記錄欄與鍵序不變);〈K4〉以多種寫法斷言轉換前後 `key` 相同、重放相同(續留).未給 `unit` 不因本選項載入該檔之作法(WS-BU-06)不變.
+  - **落地之 `unit` 取自回測套件之回傳**(2026-11-19 起;回測套件 ≥ 1.1.43 之 `buildBaseUnitNotional` 回傳 `unit`):不偏離回測套件之解析、檢測之值即使用之值(K4);結果與先前(本套件以 `cdbl`、`cint` 自行轉換)逐位相同.測試〈U1〉以子行程把 `buildBaseUnitNotional` 換成「檢測同真實、回傳之 `unit` 為另一組值」之替身,斷言落地者為替身之回傳(記錄欄與鍵序不變);〈K4〉以多種寫法斷言轉換前後 `key` 相同、重放相同(續留).
   - 盤點:`git grep -n -E "runStrategy\(|funRunStrategyCustom\(|funRunStrategyCustomBeforeSave\(" src/estimKeys.mjs`.站點全集:評估 4 處(官方 2、自訂 2),皆傳入同一 `strategy` 物件(已套);`genStrategyFileName(..., strategy.settings, ...)` 2 處(檔名不讀 `settings`,WS-BU-05).
   - 測試:`unit-estimKeysBaseUnit`〈S1〉〈K4〉〈S2〉〈S4〉〈S5〉〈S7〉〈S8〉.
 - **WS-BU-03 單一策略不設持倉門檻**:最大持倉名義(`summary.uTradeAllMax`;給 `unit` 時為實際名義)是否超過 `uIni` 不檢、不剔除、不中止,只隨摘要落地;入庫條件與適應函數不因 `uIni` 或 `unit` 而變;自訂評估核心之摘要契約(四欄)不變;回傳之鍵不變.持倉組合是否超過本金由挑選端判定.
@@ -20,9 +20,9 @@
   - 測試:`unit-estimKeysBaseUnit`〈S3〉(同一策略以 `uIni` 1 與 10000 重放之適應值相同);`unit-calcFitness`(既有).
 - **WS-BU-05 檔名不變**:`genStrategyFileName` 只依幣種、週期、`tid`(方向與指標組成)與交易次數級距;`settings`(含 `uIni` 與 `unit`)不參與;`unit` 只改每單名義、不改進場與交易次數 ⇒ 同一策略之檔名不變.
   - 測試:`unit-estimKeysBaseUnit`〈S6〉;`unit-genStrategyFileName`(既有).
-- **WS-BU-06 動態載入**:`buildBaseUnitNotional` 只在給 `opt.unit`,或覆寫前之舊策略檔含 `settings.unit` 而須解讀時(WS-FW-06)才由 `loadBuildBaseUnitNotional` 動態載入(頂層不匯入),使不用基礎單位者不依賴回測套件之新檔(下游裝到不含該檔之舊版回測套件時,本套件與未用新選項者仍可載入);給 `opt.unit` 而載入失敗或預設匯出非函數 ⇒ throw `opt.unit requires w-trade-backtest >= 1.1.40 (src/buildBaseUnitNotional.mjs)`(載入失敗時尾接 `: <錯誤碼>`,不帶原生錯誤之訊息與路徑,V20),不報成選項無效、不建立 `fdData`;解讀舊檔時之載入失敗同「舊檔無法解讀」(WS-FW-06).
-  - 盤點:`git grep -n "buildBaseUnitNotional" src/`,頂層 `import ... buildBaseUnitNotional` 須為 0.
-  - 測試:`unit-estimKeysBaseUnit`〈S9〉(子行程以 `test/tools/noBaseUnitHook.mjs` 模擬缺檔或無預設匯出,需 Node ≥ 20.6 或 18.19).
+- **WS-BU-06 靜態匯入**(2026-12-29 起;原為給 `opt.unit` 或解讀舊檔時才動態載入):`buildBaseUnitNotional` 於 `src/estimKeys.mjs` 檔頭匯入.相依之下限(`package.json` 之 `w-trade-backtest`)已含該檔,不留舊版容忍分支;裝到不含該檔之舊版者於載入本套件時即失敗(`ERR_MODULE_NOT_FOUND`),不延到求解途中.同式之相依檔:`src/barTime.mjs`(WS-TB-01).
+  - 盤點:`git grep -n -E "import\(" -- src` 須為 0 筆(無動態載入);`git grep -n "^import buildBaseUnitNotional" -- src` 為 1 筆.
+  - 測試:`unit-estimKeysBaseUnit`〈S9〉(子行程以 `test/tools/noBaseUnitHook.mjs` 模擬缺檔,需 Node ≥ 20.6 或 18.19).
 - **WS-BU-07 日誌**:`useShowLog` 之日誌中,未給 `unit` 時「每次下單金額」為 `uTrade`(逐位不變);給 `unit` 時各單名義依基礎單位而異、不讀 `uTrade`,該欄改為「最大持倉名義(基礎單位)」,值為摘要之 `uTradeAllMax`(摘要缺此欄時為空字串);不再印寫死之 1.
   - 測試:`unit-estimKeysBaseUnit`〈L1〉.
 - **WS-BU-08 新舊口徑混存**:同 tkid 之覆寫前(`checkSavable`,預查與寫入前之比較同),既有策略檔之 `settings.unit` 與本次不同——一方有一方無,或 `buildBaseUnitNotional(...).key`(轉型後之交易規則三欄、緩衝、單位數)不同(既有者**無法解析**不屬「不同」,依 WS-FW-06 拒寫)——⇒ **不以等效年化比較**,以本次口徑覆寫,並於 `useShowLog` 為 `true` 時記一行警告 `警告: 既有策略與本次之基礎單位口徑不同, 以本次口徑覆寫(不比較等效年化)`(第二引數僅帶檔名,不帶 `unit` 之值);查得時刻與來源等記錄欄不計,數字字串與數字之同值視為相同;口徑相同者照舊以等效年化比較;`uIni` 不屬口徑.
@@ -60,6 +60,10 @@
   - 為何:`tid` 為 `keys` 縮寫而得,縮寫後相同而 `keys` 不同者之 `tkid`、檔名、`name`、`interval` 皆同,只比該三者看不出,兩組不同之 `keys` 會以等效年化互相覆寫而不報錯.
   - 盤點:`git grep -n "keysOld\|checkSavable(" src/estimKeys.mjs`.站點全集:定義 1 處、呼叫 2 處(皆已套).
   - 測試:`unit-estimKeysGuard`〈WS-KN-02〉(鑑別前提:K1 `btc_4hr_ma_1day` 與 K2 `ma_1day` 之 `tid`、`tkid`、檔名、`name`、`interval` 皆同而 `keys` 不同;無此規則時較佳者覆寫).
+- **WS-KN-03 key 不得含 `tid` 之分隔字串**(2026-12-29):`tid` 以 `cont.dlmSeps`(` ║ `)串接方向與各 key,含之者讀回時被切成數段而無法還原.`estimKeys` 於入口(`keys` 為非空陣列之檢測之後,先於 `fdData` 與選項之檢測、載入數據)檢查各字串元素:分隔字串於「key 接上分隔字串」中之首次出現須恰在 key 之末端(故 key 本身含之者、與以 ` ║` 結尾而與其後之分隔字串相連者皆拒),否則 throw `invalid keys: must not contain the separator ' ║ '`(固定訊息,V19／V20).只含 `║` 而前後無空白者、含前後空白者照常(由 WS-RS-05 原樣還原).非字串之元素不在此檢查之列(同既有).
+  - 與縮寫之關係:`tid` 內之 key 為縮寫後者(剔除 `${name}_`、`${interval}_`);縮寫只刪除或縮短以 `_` 結尾之片段,該等片段不含空白,刪除後新形成 ` ║ ` 者(例 ` btc_║ `)不在檢查之列,實務上不會出現.
+  - 盤點:`git grep -n "dlmSeps\|dlmPkgs" -- src`:定義各 1 處;串接 `genTid`、`genSid` 各 1 處;切開 `readStrategies` 3 處(WS-RS-05);本檢測 1 處(2 行).
+  - 測試:`unit-rejectMessage`〈WS-KN-03〉2 案.
 
 ## 5. 每根 K 線之秒數與時間口徑(`opt.intervalSec`、`opt.timeBasis`)
 
@@ -96,7 +100,7 @@
 > 動機:這些選項決定求解所用之資料與欄位.給錯而靜默改用隨機值或預設時,呼叫端得到之策略看似正常,實際不是其所要之方向或期間(跨套件規格〈輸入參數之檢測機制〉§11:決定資料口徑者,給了而無效即拒).
 
 - **WS-RG-01 `estimFinder` 之 `opt.mode`、`opt.timeStart`、`opt.timeEnd`、`opt.comps`**:只有 `undefined` 與 `null` 為未給(取隨機值或預設);給了者(含空字串)原樣交由 `estimComps` 檢測,無效即以其固定訊息 throw,先於建立 `fdData` 與載入數據.
-- **WS-RG-02 `comps` 之三段**:各須為 0 以上之整數(wsemi `iseint`,`use: 'count'`),檢測過之值即所用之值;不足或多於三段、任一段不合者 throw `invalid comps: must be a string 'a,b,c' of three counts`.個數超過該類之 key 數時取該類全部(18 種預設組成亦可能超過,故不拒絕).
+- **WS-RG-02 `comps` 之三段**:以逗號切開後須**恰為三段**(空段亦計,不略過;不經會剔除空段之 wsemi `sep`),各段須為 0 以上之安全整數(wsemi `iseint(v, { min: 0 })`,前後空白由它與 `Number` 不計),檢測過之值即所用之值;不合者 throw `invalid comps: must be a string 'a,b,c' of three counts`.個數超過該類之 key 數時取該類全部(18 種預設組成亦可能超過,故不拒絕):`estimComps` 先取 `min(個數, 該類 key 數)` 才交給取樣函數,因 wsemi `randomIntsNdpRange` 之個數另有上限(4294967295,超過者視為未給而只取 1 個).
 - **WS-RG-03 `estimPicks` 之 `opt.funFilterKeysNorm`、`opt.funFilterKeysIndex`、`opt.funFilterKeysVolumn`**:給了而非函數即 throw `invalid opt.<鍵>: must be a function`,先於列舉指標 key;`undefined` 與 `null` 為不過濾.
 - 盤點:`git grep -n -E "isGiven\(|readFilter\(|iseint\(" -- src`:`estimFinder` 之 `isGiven` 為宣告以外之 4 處,`estimPicks` 之 `readFilter` 為 3 處,`estimComps` 之 `iseint` 為 1 處;另以 `git grep -n -E "isestr\(use" -- src` 確認為 0 筆(以型別不符當成未給之寫法).
 - 測試:`unit-estimFinder`〈範圍選項給了而無效即拒絕…〉(5 案)、`unit-estimComps`(2 案)、`unit-estimPicks`(1 案).

@@ -3,11 +3,12 @@ import fs from 'fs'
 import estimPicks from '../src/estimPicks.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
+import { withFs, isUnder } from './tools/strategyFs.mjs'
 
 
 //規格來源: src/estimPicks.mjs
 //  estimPicks(ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, mode, funPickKeys, fdData, opt):
-//    由fdParam列舉全部指標key後分3類: 開頭為'index_'者為keysIndex, 含'_vbs_'者為keysVolumn, 其餘為keysNorm
+//    由fdParam列舉全部指標key並依字碼單元排序(規則帳本WS-RD-05)後分3類: 開頭為'index_'者為keysIndex, 含'_vbs_'者為keysVolumn, 其餘為keysNorm
 //    分類後各類依序經opt.funFilterKeysNorm、opt.funFilterKeysIndex、opt.funFilterKeysVolumn過濾(皆await)
 //    再呼叫funPickKeys({keysNorm,keysIndex,keysVolumn})取得keys, 最後交由estimKeys求解
 //  觀察方式: 以funPickKeys回傳空陣列, 使estimKeys於keys檢核即reject, 藉此於不進入求解之情況下驗證分類與過濾
@@ -113,6 +114,50 @@ describe('estimPicks', function() {
             assert.deepStrictEqual(got.keysIndex, ['index_a_vbs_b'])
             assert.deepStrictEqual(got.keysVolumn, ['btc_vbs_c'])
             assert.deepStrictEqual(got.keysNorm, [])
+        })
+
+    })
+
+    describe('指標key之順序(WS-RD-05)', function() {
+
+        it('各類之key依字碼單元排序, 與資料夾之列舉順序無關', async function() {
+            //檔名大小寫混用、含底線與數字: 字碼順序為 數字 < 大寫 < 底線 < 小寫; 列舉順序以替換fs.readdirSync之回傳重排
+            let ks = ['a_2', 'B_1', '_c', 'a_10', 'A_3', 'index_b', 'index_A', 'index__c', 'x_vbs_b', 'x_vbs_A', 'X_vbs_b1']
+            let dm = buildFdData(fdTmp, 'order', ks, { n: 10 })
+            let want = {
+                keysNorm: ['A_3', 'B_1', '_c', 'a_10', 'a_2'],
+                keysIndex: ['index_A', 'index__c', 'index_b'],
+                keysVolumn: ['X_vbs_b1', 'x_vbs_A', 'x_vbs_b'],
+            }
+            let orders = {
+                raw: (r) => r,
+                reverse: (r) => [...r].reverse(),
+                rotate: (r) => [...r.slice(4), ...r.slice(0, 4)],
+            }
+            for (let [tag, order] of Object.entries(orders)) {
+                let got = null
+                let listed = null
+                await withFs({
+                    readdirSync: (orig) => function (p, ...args) {
+                        let r = orig.call(this, p, ...args)
+                        if (!isUnder(p, dm.fdParam)) {
+                            return r
+                        }
+                        r = order(r)
+                        listed = r.map((v) => String(v.name ?? v))
+                        return r
+                    },
+                }, () => assert.rejects(call({
+                    fdOhlc: dm.fdOhlc,
+                    fdParam: dm.fdParam,
+                    funPickKeys: (r) => {
+                        got = r
+                        return []
+                    },
+                }), /invalid keys/))
+                assert.strictEqual(listed.length, ks.length, `${tag} 前提: 列舉經替身`)
+                assert.deepStrictEqual(got, want, tag)
+            }
         })
 
     })

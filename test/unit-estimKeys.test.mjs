@@ -8,6 +8,7 @@ import genStrategyFileName from '../src/genStrategyFileName.mjs'
 import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
 import calcFitness from '../src/calcFitness.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
+import runStrategy from 'w-trade-backtest/src/runStrategy.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
 
 
@@ -189,6 +190,31 @@ describe('estimKeys', function() {
 
     })
 
+    describe('止盈止損之取捨', function() {
+
+        it('除以100後依十進位取至小數3位(四捨五入): 13.95%為0.14、17.15%為0.172', async function() {
+            this.timeout(120000)
+            //13.95 / 100與17.15 / 100之浮點值略小於0.1395與0.1715, 以浮點數相乘取捨者得0.139與0.171
+            let keys = ['btc_4hr_ma_1day']
+            let d = buildFdData(fdTmp, 'round', keys, { n: 20 })
+
+            await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, d.fdData, {
+                ...optBase,
+                thsSl: [13.95],
+                thsTp: [17.15],
+                Np: 4,
+                NContiguous: 2,
+                funRunStrategyCustom: async () => ({ summary: { numTrade: 10, rWin: '60.00%', uEquityFinal: 1200, rEquivalentCumuProfitOrLossFinalNormYear: '30.00%' } }),
+            })
+
+            let ss = readStrategies(d.fdData, { readContent: true })
+            assert.strictEqual(ss.length, 1)
+            assert.strictEqual(ss[0].data.settings.rStopLoss, 0.14)
+            assert.strictEqual(ss[0].data.settings.rTakeProfit, 0.172)
+        })
+
+    })
+
     describe('儲存門檻', function() {
 
         it('交易次數門檻無法達成時不寫出任何策略檔', async function() {
@@ -310,19 +336,23 @@ describe('estimKeys', function() {
         })
 
         it('useRunStrategyBeforeSave為true時存檔前重跑runStrategy, 落地完整官方summary且全部衍生欄位同源', async function() {
-            //stub僅首次評估放行門檻: 官方重跑之numTrade級距與stub可能不同, 若後續評估再查同檔會觸發tkid不一致throw(該防護屬預期行為), 故僅存檔一次
-            let nCall = 0
+            //stub僅放行首個官方回測有交易之策略: 重跑未達門檻者不寫檔(WS-FW-10), 評估之策略由求解隨機產生, 逕放行首次評估者可能重跑後無交易而無檔
+            let nPass = 0
             let { ss } = await call('save-rerun', {
-                funRunStrategyCustom: async () => {
-                    nCall++
-                    if (nCall === 1) {
-                        return { summary: smStub }
+                funRunStrategyCustom: async ({ ott, strategy, funGetSeries }) => {
+                    if (nPass === 0) {
+                        let r = await runStrategy(ott, strategy, funGetSeries)
+                        if (r.summary.numTrade >= 1) {
+                            nPass++
+                            return { summary: smStub }
+                        }
                     }
                     return { summary: { ...smStub, numTrade: 0 } } //不過thNumTrade門檻
                 },
                 useRunStrategyBeforeSave: true,
             })
-            assert.ok(ss.length >= 1)
+            assert.strictEqual(nPass, 1, '前提: 有策略之官方回測有交易')
+            assert.strictEqual(ss.length, 1)
             ss.forEach((s) => {
                 let c = s.data
                 //官方summary具stub沒有的完整欄位
@@ -336,17 +366,29 @@ describe('estimKeys', function() {
             })
         })
 
-        it('funRunStrategyCustomBeforeSave給定時, 存檔前改用該函數', async function() {
+        it('funRunStrategyCustomBeforeSave給定時, 存檔前改用該函數, 並收到與評估核心相同之{ott,strategy,funGetSeries}', async function() {
             let smSave = { ...smStub, rEquivalentCumuProfitOrLossFinalNormYear: '33.00%', numTrade: 12 }
+            let argsCores = []
+            let argsSaves = []
             let { ss } = await call('save-custom', {
-                funRunStrategyCustom: async () => {
+                funRunStrategyCustom: async (args) => {
+                    argsCores.push(args)
                     return { summary: smStub }
                 },
                 useRunStrategyBeforeSave: true,
-                funRunStrategyCustomBeforeSave: async () => {
+                funRunStrategyCustomBeforeSave: async (args) => {
+                    argsSaves.push(args)
                     return { summary: smSave }
                 },
             })
+            assert.ok(argsSaves.length > 0)
+            for (let args of argsSaves) {
+                assert.deepStrictEqual(Object.keys(args).sort(), ['funGetSeries', 'ott', 'strategy'])
+                let argsCore = argsCores.find((v) => v.strategy === args.strategy)
+                assert.ok(argsCore, 'strategy須為評估核心所評估者')
+                assert.ok(args.ott === ott, 'ott須為傳入者')
+                assert.ok(typeof args.funGetSeries === 'function' && args.funGetSeries === argsCore.funGetSeries, 'funGetSeries須同評估核心所收者')
+            }
             let c = ss[0].data
             assert.deepStrictEqual(c.summary, smSave)
             assert.strictEqual(c.numTrade, 12) //由重跑summary重新衍生

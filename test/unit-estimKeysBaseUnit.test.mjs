@@ -28,7 +28,7 @@ import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
 //  S6 檔名只依幣種、週期、指標組成與交易次數級距, settings(含uIni與unit)不參與(給unit時同一策略之檔名不變)
 //  S7 estimFinder → estimComps → estimPicks → estimKeys 原樣傳遞opt
 //  S8 自訂評估核心須依strategy.settings.unit計每單名義; 存檔前重跑時檔內之settings.unit與重跑摘要一致; 每個策略之settings.unit各一份副本
-//  S9 給opt.unit時才動態載入w-trade-backtest之buildBaseUnitNotional: 該檔不存在(或無預設匯出之函數)時, 未給unit者照常, 給了者得明確之錯誤(不報成選項無效, 訊息不含原生錯誤之路徑)
+//  S9 w-trade-backtest之buildBaseUnitNotional為靜態匯入: 相依之回測套件不含該檔(低於package.json之版本)時, 載入本套件即失敗
 //  L1 useShowLog: 給unit時日誌之「每次下單金額」改顯示基礎單位之名義(最大持倉名義), 不再印寫死之1; 未給unit時日誌逐位不變
 //  M1 同tkid之覆寫前: 既有策略檔與本次之settings.unit不同(一方有一方無, 或交易規則/緩衝/單位數不同)時, 不以等效年化比較, 以本次口徑覆寫並於日誌記一行警告(不帶值); 口徑相同者(含數字字串與數字之同值、查得時刻與來源不同)照舊以等效年化比較
 
@@ -441,21 +441,10 @@ describe('estimKeys之研究用本金與基礎單位', function() {
             return JSON.parse(r.stdout.trim().split('\n').pop())
         }
 
-        it('S9: 回測套件不含buildBaseUnitNotional與calcBaseUnitQuantity時(子行程以模組解析鉤子模擬), 未給unit者照常、聚合入口可載入, 給了者得明確之錯誤(不含原生錯誤之路徑)且不建立fdData', function() {
+        it('S9: 回測套件不含buildBaseUnitNotional時(子行程以模組解析鉤子模擬), 載入本套件即失敗, 不延到給opt.unit或讀到含unit之舊檔時才報(WS-BU-06)', function() {
             let out = runNoBu(this, 'missing')
             assert.strictEqual(out.hook, 'blocked', '前提: 鉤子生效')
-            assert.strictEqual(out.aggregate, 'function') //S9 聚合入口可載入
-            assert.ok(out.noUnit.stopExecutions > 0 && out.noUnit.nFiles > 0) //S9 未給unit者照常
-            assert.strictEqual(out.withUnit, 'opt.unit requires w-trade-backtest >= 1.1.40 (src/buildBaseUnitNotional.mjs): ERR_MODULE_NOT_FOUND') //S9 明確之錯誤, 只帶錯誤碼(V20: 不帶原生錯誤之訊息與路徑)
-            assert.strictEqual(out.withUnitFdData, false)
-            assert.strictEqual(out.badUnit, 'invalid opt.unit: must be an object') //S9 非物件之unit為選項無效, 不因缺檔而報成缺檔(先於動態載入)
-        })
-
-        it('S9: buildBaseUnitNotional無預設匯出之函數時, 給unit者得與缺檔同類之明確錯誤(不報成選項無效)且不建立fdData', function() {
-            let out = runNoBu(this, 'nodefault')
-            assert.strictEqual(out.hook, 'nodefault', '前提: 鉤子生效')
-            assert.strictEqual(out.withUnit, 'opt.unit requires w-trade-backtest >= 1.1.40 (src/buildBaseUnitNotional.mjs has no default export function)') //S9
-            assert.strictEqual(out.withUnitFdData, false)
+            assert.strictEqual(out.load, 'ERR_MODULE_NOT_FOUND')
         })
 
         it('U1: 落地之settings.unit取自buildBaseUnitNotional之回傳(替身回傳與輸入之轉型結果不同之值), 交易規則之記錄欄與unit之其他欄原樣保留、鍵序不變', function() {

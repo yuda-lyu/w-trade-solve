@@ -1,5 +1,6 @@
 import join from 'lodash-es/join.js'
 import cont from './cont.mjs'
+import abbrId from './_abbrId.mjs'
 
 
 /**
@@ -26,13 +27,7 @@ import cont from './cont.mjs'
  */
 let genTid = (coin, interval, mode, keys) => {
     let tid = join([mode, ...keys], cont.dlmSeps)
-    tid = tid.replaceAll(`${coin}_`, '')
-    tid = tid.replaceAll(`${interval}_`, '')
-    tid = tid.replaceAll(`price_`, 'p_')
-    tid = tid.replaceAll(`index_`, 'i_')
-    tid = tid.replaceAll(`Ohlc_`, 'o_')
-    tid = tid.replaceAll(`Close_`, 'c_')
-    tid = tid.replaceAll(`Volumn_`, 'v_')
+    tid = abbrId(tid, coin, interval)
     // console.log('tid', tid)
     return tid
 }

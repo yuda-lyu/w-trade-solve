@@ -9,6 +9,7 @@ import ott from 'w-trade-backtest/src/ott.mjs'
 import estimKeys from '../src/estimKeys.mjs'
 import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
+import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
 import { withFs, isUnder } from './tools/strategyFs.mjs'
 
@@ -18,6 +19,7 @@ import { withFs, isUnder } from './tools/strategyFs.mjs'
 //  WS-PF-03: 覆寫前之比較, 本次已讀過(身分與口徑皆同)或寫過同檔名之策略且所知之值不低於新值時, 不再讀檔即判為不覆寫
 //  WS-PF-04: solve.timeSolved於要寫檔時才以ott()取得; WS-PF-05: useShowLog之日誌摘要只在其為true時組成
 //  WS-PF-06: opt.provideData(預建之序列提供者)之使用與檢測
+//sgud/rule/rulebook_file.md 之 WS-FW-10: 有存檔前重跑者, 是否寫入以重跑之摘要判(三門檻與優劣比較), 重跑之前之預查用評估核心之成績
 
 
 let fdTmp = buildFdTmp('estimKeysPerf')
@@ -154,32 +156,91 @@ describe('estimKeys 求解之效能(WS-PF)', function() {
             assert.deepStrictEqual(ns, [1, 2, 3, 5, 6])
         })
 
-        it('WS-PF-02 重複而此檔之值低於新值(存檔前重跑寫入較低之值)者照常評估, 含存檔前重跑與寫檔, 與每次皆評估者相同', function() {
-            //既有28%; 序列A(核心30%、重跑25%), A, B(核心27%、重跑27%): 每次皆讀得較低之值而重跑、寫入, 最後為27%
+        it('WS-PF-02 重複而此檔之值低於評估核心之值(存檔前重跑較差而未寫)者照常評估, 含存檔前重跑, 與每次皆評估者相同', function() {
+            //既有28%; 序列A(核心30%、重跑25%: 較既有差而不寫), A(核心仍高於28%: 照常評估與重跑), B(核心27%: 不高於28%, 不重跑)
             let { memo, each } = o.s3
             assert.strictEqual(memo.r, 'resolved')
-            for (let [k, v] of [['core', 3], ['save', 3], ['write', 3]]) {
+            for (let [k, v] of [['core', 3], ['save', 2], ['write', 0]]) {
                 assert.strictEqual(each[k], v, `對照 ${k}`)
                 assert.strictEqual(memo[k], v, k)
             }
             assert.deepStrictEqual(memo.outs, each.outs)
             assert.deepStrictEqual(memo.files, each.files)
-            let fs3 = Object.values(memo.files)
-            assert.strictEqual(fs3.length, 1)
-            assert.strictEqual(fs3[0].summary.rEquivalentCumuProfitOrLossFinalNormYear, '27.00%', '本次寫入之較低值不作為較高之下界(依寫入之值, 不取最大)')
+            assert.deepStrictEqual(Object.values(memo.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['28.00%'], '既有較佳者不變')
         })
 
-        it('WS-PF-03 寫入低於既有之值(存檔前重跑)後, 其後之比較依寫入之值(不取先前讀得之較高值), 與每次皆評估者相同', function() {
-            //既有28%; 序列A(核心30%、重跑25%), B(27%), A: 25% → 27% → 25%
+        it('WS-PF-03 下界取寫入之值(存檔前重跑者), 不取評估核心之值, 與每次皆評估者相同', function() {
+            //既有28%; 序列A(核心30%、重跑29%: 寫入29%), B(核心29.5%高於29%而重跑, 重跑27%不寫), C(核心28.5%不高於29%, 不重跑), A(核心30%仍高於29%, 重跑29%不較佳而不寫)
             let { memo, each } = o.s3b
             assert.strictEqual(memo.r, 'resolved')
-            for (let [k, v] of [['core', 3], ['save', 3], ['write', 3]]) {
+            for (let [k, v] of [['core', 4], ['save', 3], ['write', 1]]) {
                 assert.strictEqual(each[k], v, `對照 ${k}`)
                 assert.strictEqual(memo[k], v, k)
             }
             assert.deepStrictEqual(memo.outs, each.outs)
             assert.deepStrictEqual(memo.files, each.files)
-            assert.deepStrictEqual(Object.values(memo.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['25.00%'])
+            assert.deepStrictEqual(Object.values(memo.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['29.00%'])
+        })
+
+        it('WS-FW-10 重跑之等效年化不高於既有策略者不寫(評估核心雖較佳), 既有策略檔不變, 不印覆寫之日誌', function() {
+            //既有25%, 核心30%; 同級距與跨級距(核心級距12、重跑級距11), 重跑20%(較差)與25%(同值)
+            for (let [tag, lv] of [['worse', 12], ['equal', 12], ['lvWorse', 11], ['lvEqual', 11]]) {
+                let r = o.rr[tag]
+                assert.strictEqual(r.r, 'resolved', tag)
+                assert.strictEqual(r.save, 1, `${tag} 鑑別前提: 有重跑`)
+                assert.strictEqual(r.write, 0, tag)
+                assert.deepStrictEqual(r.files, [[lv, '25.00%']], tag)
+                assert.deepStrictEqual(r.logs, [], `${tag} 未覆寫即不印`)
+            }
+        })
+
+        it('WS-FW-10 重跑之等效年化高於既有策略者以重跑之內容覆寫, 日誌之新舊值為重跑與既有者且只印一次', function() {
+            //既有25%, 核心30%; 重跑28%、40%與30%(與核心同值)
+            for (let [tag, lv, eq, log] of [['better', 12, '28.00%', '0.28 > 0.25'], ['higher', 12, '40.00%', '0.4 > 0.25'], ['same', 12, '30.00%', '0.3 > 0.25'], ['lvBetter', 11, '28.00%', '0.28 > 0.25']]) {
+                let r = o.rr[tag]
+                assert.strictEqual(r.save, 1, tag)
+                assert.strictEqual(r.write, 1, tag)
+                assert.deepStrictEqual(r.files, [[lv, eq]], tag)
+                assert.deepStrictEqual(r.logs, [['覆寫較差策略...', log]], tag)
+            }
+            //重跑換級距而新檔名無既有檔: 直接寫入
+            assert.deepStrictEqual([o.rr.lvNone.write, o.rr.lvNone.files, o.rr.lvNone.logs], [1, [[11, '28.00%']], []])
+        })
+
+        it('WS-FW-10 重跑之前之預查用評估核心之成績: 不高於既有策略者不重跑(不論重跑結果為何)', function() {
+            //既有25%, 核心24%, 重跑若執行為40%
+            let r = o.rr.skip
+            assert.deepStrictEqual([r.core, r.save, r.write, r.files], [1, 0, 0, [[12, '25.00%']]])
+        })
+
+        it('WS-FW-10 重跑未達任一入庫門檻者不寫(評估核心皆達), 恰等於門檻者寫入', function() {
+            //門檻: 交易次數5、勝率0.5、等效年化0.15; 重跑之交易次數4、勝率49%、等效年化14%各一案
+            for (let tag of ['thNum', 'thWin', 'thEq']) {
+                let r = o.rr[tag]
+                assert.deepStrictEqual([r.r, r.save, r.write, r.files], ['resolved', 1, 0, []], tag)
+            }
+            assert.deepStrictEqual([o.rr.thAt.write, o.rr.thAt.files], [1, [[calcLevelNumTrade(5), '15.00%']]], '恰等於三門檻')
+            //跨級距(重跑28%、勝率49%)且較新檔名之既有策略(10%)佳: 未達門檻仍不寫
+            assert.deepStrictEqual([o.rr.thLv.save, o.rr.thLv.write, o.rr.thLv.files, o.rr.thLv.logs], [1, 0, [[11, '10.00%']], []])
+        })
+
+        it('WS-FW-10 重跑之成績無法解讀(空字串、非數字、非字串)者解讀為0(同評估核心): 未達門檻即不寫, 門檻不設限者亦不覆寫較佳之既有策略', function() {
+            for (let tag of ['eqEmpty', 'eqText', 'eqNum', 'winEmpty']) {
+                let r = o.rr[tag]
+                assert.deepStrictEqual([r.r, r.save, r.write, r.files], ['resolved', 1, 0, []], tag)
+            }
+            assert.deepStrictEqual([o.rr.eqEmptyLoose.save, o.rr.eqEmptyLoose.write, o.rr.eqEmptyLoose.files], [1, 0, [[12, '25.00%']]], '等效年化門檻-1, 既有25%')
+        })
+
+        it('WS-FW-10 重跑期間他寫入者寫入之策略較重跑者佳時不覆寫(雖低於評估核心之值)', function() {
+            //既有25%, 核心30%, 重跑期間換為29%, 重跑28%
+            let r = o.rr.other
+            assert.deepStrictEqual([r.save, r.write, r.files, r.logs], [1, 0, [[12, '29.00%']], []])
+        })
+
+        it('WS-FW-10 既有檔之口徑不同(以本次口徑覆寫而不比優劣)者, 重跑仍須達門檻才覆寫, 警告只於覆寫時印一次', function() {
+            assert.deepStrictEqual(o.rr.spanFail, { write: 0, nWarn: 0, files: [['90.00%', true]] })
+            assert.deepStrictEqual(o.rr.spanPass, { write: 1, nWarn: 1, files: [['16.00%', false]] })
         })
 
         it('WS-PF-02 重複而原檔名之值未知(存檔前重跑換檔名且新檔名已有較佳者, 未寫)者照常評估, 與每次皆評估者相同', function() {
@@ -193,10 +254,15 @@ describe('estimKeys 求解之效能(WS-PF)', function() {
             assert.deepStrictEqual(Object.values(memo.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['50.00%'], '既有者不變')
         })
 
-        it('WS-PF-02 重複者回傳評估核心之適應值(不是存檔前重跑之適應值), 與每次皆評估者相同', function() {
-            //A之核心勝率60%、重跑70%(等效年化同為20%, 同檔名): 首次寫檔回傳重跑之適應值, 重複者不覆寫而回傳核心之適應值
+        it('WS-PF-02 首次(存檔前重跑)與重複者皆回傳評估核心之適應值(不是存檔前重跑之適應值), 與每次皆評估者相同', function() {
+            //A之核心勝率60%、重跑70%(等效年化同為20%, 同檔名): 首次寫檔, 檔內為重跑之適應值, 回傳核心之適應值; 重複者不覆寫, 回傳同值
             let { memo, each } = o.s7
-            assert.notStrictEqual(each.outs[0], each.outs[1], '鑑別前提: 兩者之適應值不同')
+            for (let r of [memo, each]) {
+                let fs = Object.values(r.files).map((c) => c.fitness)
+                assert.strictEqual(fs.length, 1)
+                assert.notStrictEqual(fs[0], r.outs[0], '鑑別前提: 檔內(重跑)與回傳(核心)之適應值不同')
+                assert.strictEqual(r.outs[0], r.outs[1], '同一設計變數組恆得同一適應值')
+            }
             assert.deepStrictEqual(memo.outs, each.outs)
             assert.strictEqual(memo.core, 1)
             assert.strictEqual(each.core, 2)
@@ -314,7 +380,8 @@ describe('estimKeys 求解之效能(WS-PF)', function() {
         it('WS-PF-07 opt之各鍵只讀取一次: 傳給最佳化函數之鍵(順序、Symbol鍵)同{ ...opt }且值為讀得者; 不可列舉之鍵不讀不傳, 繼承之鍵照常讀取而不傳', function() {
             let r = o.s11
             assert.deepStrictEqual(r.keysGot, r.keysWant)
-            assert.ok(r.keysWant.includes('Symbol(sym11)'), '鑑別前提: 含Symbol鍵')
+            assert.ok(r.keysWant.includes('Symbol(sym11)') && r.keysWant.includes('__proto__'), '鑑別前提: 含Symbol鍵與自有之__proto__鍵')
+            assert.strictEqual(r.protoKept, true, '不改傳出物件之原型')
             assert.ok(!r.keysGot.includes('hidden') && !r.keysGot.includes('uIni'))
             assert.deepStrictEqual(r.sameValues.filter(([, same]) => !same), [], '值須為首次讀得者')
             assert.deepStrictEqual(Object.entries(r.nRead).filter(([, n]) => n !== 1), [], '每鍵只讀一次')

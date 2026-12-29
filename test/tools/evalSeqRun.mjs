@@ -140,7 +140,7 @@ out.s1 = await pair('s1', [A, B, A, A, B, C, A], { thRWin: 0.5, funRunStrategyCu
 //S2 重複而達門檻(A 20%先寫入, B 10%不覆寫, C勝率40%未達), 開日誌: 序列A,B,A,C,B,A
 out.s2 = await pair('s2', [A, B, A, C, B, A], { thRWin: 0.5, useShowLog: true, funRunStrategyCustom: coreOf({ '0.1': sm('20.00%'), '0.2': sm('10.00%'), '0.3': sm('30.00%', '40.00%') }) })
 
-//S3 存檔前重跑之等效年化低於評估核心(重跑寫入較低之值): 既有28%, 序列A(核心30%、重跑25%),A,B(核心27%、重跑27%)
+//S3 存檔前重跑之等效年化低於評估核心與既有策略(不寫): 既有28%, 序列A(核心30%、重跑25%),A,B(核心27%、重跑27%)
 let seed28 = { seq: [Z], extra: { funRunStrategyCustom: coreOf({ '0.9': sm('28.00%') }) } }
 out.s3 = await pair('s3', [A, A, B], {
     useRunStrategyBeforeSave: true,
@@ -148,11 +148,11 @@ out.s3 = await pair('s3', [A, A, B], {
     funRunStrategyCustomBeforeSave: coreOf({ '0.1': sm('25.00%'), '0.2': sm('27.00%') }, 'save'),
 }, { seed: seed28 })
 
-//S3b 同S3而序列為A,B,A: A寫入25%(低於既有28%)後, B(27%)須依寫入之25%比較而讀檔、覆寫(不以先前讀得之28%為下界), 其後之A(30%)又覆寫為重跑之25%
-out.s3b = await pair('s3b', [A, B, A], {
+//S3b 下界取寫入之重跑值而非核心之值: 既有28%, 序列A(核心30%、重跑29%: 寫入29%),B(核心29.5%、重跑27%: 高於29%而重跑, 不寫),C(核心28.5%: 不高於29%, 不重跑),A(核心30%仍高於29%, 照常評估與重跑, 重跑29%不較佳而不寫)
+out.s3b = await pair('s3b', [A, B, C, A], {
     useRunStrategyBeforeSave: true,
-    funRunStrategyCustom: coreOf({ '0.1': sm('30.00%'), '0.2': sm('27.00%') }),
-    funRunStrategyCustomBeforeSave: coreOf({ '0.1': sm('25.00%'), '0.2': sm('27.00%') }, 'save'),
+    funRunStrategyCustom: coreOf({ '0.1': sm('30.00%'), '0.2': sm('29.50%'), '0.3': sm('28.50%') }),
+    funRunStrategyCustomBeforeSave: coreOf({ '0.1': sm('29.00%'), '0.2': sm('27.00%'), '0.3': sm('99.00%') }, 'save'),
 }, { seed: seed28 })
 
 //S4 存檔前重跑跨級距且新檔名已有更佳者(不寫), 原檔名本無檔: 既有級距11之50%, 序列A,A(核心級距12之30%、重跑級距11之33%)
@@ -277,10 +277,91 @@ out.s9 = await run('s9', [P, Q, P, Q], { thRWin: 0.5, funRunStrategyCustom: core
 let As = A.map((x) => String(x))
 out.s10 = await run('s10', [A, As, As], { thRWin: 0.5, funRunStrategyCustom: coreOf({ '0.1': sm('20.00%', '40.00%') }) })
 
+//RR(WS-FW-10) 存檔前重跑後, 是否寫入以重跑之摘要判: 序列A一次(開日誌), core為評估核心之摘要、save為存檔前重跑之摘要, 門檻為交易次數5、勝率0.5、等效年化0.15
+//  old為既有策略檔之摘要(未給為無既有檔), 級距12為交易次數30、級距11為10
+let seedOf = (s) => ({ seq: [Z], extra: { funRunStrategyCustom: coreOf({ '0.9': s }) } })
+let ths = { thNumTrade: 5, thRWin: 0.5, thREquivalentCumuProfitOrLossFinalNormYear: 0.15 }
+let rerun = async (tag, old, core, save, extra = {}) => {
+    let r = await run(`rr-${tag}`, [A], {
+        ...ths,
+        useShowLog: true,
+        useRunStrategyBeforeSave: true,
+        funRunStrategyCustom: coreOf({ '0.1': core }),
+        funRunStrategyCustomBeforeSave: typeof save === 'function' ? save : coreOf({ '0.1': save }, 'save'),
+        ...extra,
+    }, old === null ? {} : { seed: seedOf(old) })
+    return {
+        r: r.r,
+        core: r.core,
+        save: r.save,
+        write: r.write,
+        logs: r.logs.map((l) => JSON.parse(l)).filter((a) => String(a[0]).startsWith('覆寫較差策略') || String(a[0]).startsWith('警告')).map((a) => a.slice(0, 2)),
+        files: Object.values(r.files).map((c) => [c.levelNumTrade, c.summary.rEquivalentCumuProfitOrLossFinalNormYear]).sort((a, b) => a[0] - b[0]),
+    }
+}
+let smLv11 = (rEq, rWin = '60.00%') => sm(rEq, rWin, 10)
+let rr = {}
+
+//同級距: 既有25%, 核心30%, 重跑較差、同值、較佳
+rr.worse = await rerun('worse', sm('25.00%'), sm('30.00%'), sm('20.00%'))
+rr.equal = await rerun('equal', sm('25.00%'), sm('30.00%'), sm('25.00%'))
+rr.better = await rerun('better', sm('25.00%'), sm('30.00%'), sm('28.00%'))
+rr.higher = await rerun('higher', sm('25.00%'), sm('30.00%'), sm('40.00%'))
+rr.same = await rerun('same', sm('25.00%'), sm('30.00%'), sm('30.00%'))
+
+//跨級距(核心級距12、重跑級距11): 既有為級距11之25%, 級距12無檔
+rr.lvWorse = await rerun('lvWorse', smLv11('25.00%'), sm('30.00%'), smLv11('20.00%'))
+rr.lvEqual = await rerun('lvEqual', smLv11('25.00%'), sm('30.00%'), smLv11('25.00%'))
+rr.lvBetter = await rerun('lvBetter', smLv11('25.00%'), sm('30.00%'), smLv11('28.00%'))
+rr.lvNone = await rerun('lvNone', null, sm('30.00%'), smLv11('28.00%'))
+
+//預查仍用核心之成績: 既有25%, 核心24%不較佳而不重跑(重跑若執行為40%)
+rr.skip = await rerun('skip', sm('25.00%'), sm('24.00%'), sm('40.00%'))
+
+//重跑未達各門檻(無既有檔; 核心三門檻皆達): 交易次數4、勝率49%、等效年化14%, 恰等於門檻者達標
+rr.thNum = await rerun('thNum', null, sm('30.00%'), sm('28.00%', '60.00%', 4))
+rr.thWin = await rerun('thWin', null, sm('30.00%'), sm('28.00%', '49.00%'))
+rr.thEq = await rerun('thEq', null, sm('30.00%'), sm('14.00%'))
+rr.thAt = await rerun('thAt', null, sm('30.00%'), sm('15.00%', '50.00%', 5))
+rr.thLv = await rerun('thLv', smLv11('10.00%'), sm('30.00%'), smLv11('28.00%', '49.00%')) //跨級距而未達門檻: 較既有(10%)佳仍不寫
+
+//重跑之成績無法解讀(空字串、非數字; 皆解讀為0, 同評估核心者)
+rr.eqEmpty = await rerun('eqEmpty', null, sm('30.00%'), sm(''))
+rr.eqText = await rerun('eqText', null, sm('30.00%'), sm('x%'))
+rr.eqNum = await rerun('eqNum', null, sm('30.00%'), sm(0.9))
+rr.winEmpty = await rerun('winEmpty', null, sm('30.00%'), sm('28.00%', ''))
+rr.eqEmptyLoose = await rerun('eqEmptyLoose', sm('25.00%'), sm('30.00%'), sm(''), { thREquivalentCumuProfitOrLossFinalNormYear: -1 })
+
+//重跑期間他寫入者把既有之25%換為29%: 核心30%較佳而重跑28%不較佳, 不寫
+rr.other = await rerun('other', sm('25.00%'), sm('30.00%'), async () => {
+    calls.save++
+    let fd = path.resolve(fdSt, 'rr-other')
+    let fp = path.resolve(fd, fs.readdirSync(fd)[0])
+    let c = JSON.parse(readOrig(fp, 'utf8'))
+    c.summary.rEquivalentCumuProfitOrLossFinalNormYear = '29.00%'
+    fs.writeFileSync(fp, JSON.stringify(c), 'utf8')
+    return { summary: sm('28.00%') }
+})
+
+//既有檔之時間口徑不同(span): 重跑未達門檻者不覆寫亦不印警告, 達門檻者以本次口徑覆寫並印一次警告
+let seedSpanRr = { seq: [Z], extra: { intervalSec: 14400, timeBasis: 'span', funRunStrategyCustom: coreOf({ '0.9': sm('90.00%') }) } }
+let rerunSpan = async (tag, save) => {
+    let r = await run(`rr-${tag}`, [A], { ...ths, useShowLog: true, useRunStrategyBeforeSave: true, funRunStrategyCustom: coreOf({ '0.1': sm('30.00%') }), funRunStrategyCustomBeforeSave: coreOf({ '0.1': save }, 'save') }, { seed: seedSpanRr })
+    return {
+        write: r.write,
+        nWarn: r.logs.filter((l) => String(JSON.parse(l)[0]).startsWith('警告')).length,
+        files: Object.values(r.files).map((c) => [c.summary.rEquivalentCumuProfitOrLossFinalNormYear, 'timeBasis' in c.settings]),
+    }
+}
+rr.spanFail = await rerunSpan('spanFail', sm('14.00%'))
+rr.spanPass = await rerunSpan('spanPass', sm('16.00%'))
+
+out.rr = rr
+
 //S11 opt之各鍵於一次呼叫內只讀取一次, 傳給最佳化函數者之鍵(含Symbol鍵; 順序)與{ ...opt }相同、值為讀得之值:
 //  各鍵為存取器(第1次回傳該值, 其後回傳記號字串), uIni置於原型(estimKeys照常讀取繼承之鍵, 傳給最佳化函數者不含之), hidden為不可列舉之鍵(不讀取、不傳)
-let nRead = {}
-let first = {}
+let nRead = Object.create(null) //無原型, 使'__proto__'亦為一般鍵
+let first = Object.create(null)
 let defOnce = (target, k, v, enumerable = true) => {
     Object.defineProperty(target, k, {
         enumerable,
@@ -322,6 +403,7 @@ let vals11 = {
 for (let [k, v] of Object.entries(vals11)) {
     defOnce(opt11, k, v)
 }
+defOnce(opt11, '__proto__', { b: 1 }) //自有之'__proto__'鍵: 照傳為自有鍵, 不改收到之物件之原型
 defOnce(opt11, sym, 'symValue')
 defOnce(opt11, 'hidden', 1, false)
 globalThis.__evalSeq = [A.slice()]
@@ -335,6 +417,7 @@ out.s11 = {
     nRead: nReadCall,
     keysWant: keysWant.map(String),
     keysGot: keysGot.map(String),
+    protoKept: Object.getPrototypeOf(got11 || null) === Object.prototype,
     sameValues: keysGot.map((k) => [String(k), got11[k] === first[String(k)]]),
     uIniOfFile: Object.values(readFiles(path.resolve(fdSt, 's11'))).map((c) => c.settings.uIni),
 }

@@ -6,6 +6,7 @@
 
 ## 最近一次驗證
 
+- 2026-12-29(ts1897;以存檔前重跑之成績決定入庫、挑 key 前排序、`comps` 恰三段、`tid` 原樣切開與 key 不得含分隔字串、`buildBaseUnitNotional` 靜態匯入;規則帳本 WS-FW-10、WS-RD-05、WS-RG-02、WS-RS-05、WS-KN-03、WS-BU-06;基準 2.0.99):全套 `npm test` 460 案全綠、0 pending.改前之 `src` 配現行測試 17 案失敗;逐項改回 18 項皆轉紅;新舊對拍(`abSolve.mjs`)10 個情境中,只有評估核心與重跑成績不同之 `rename-rerun` 有差,為刻意修正;`mutRandom.mjs` 40 項除 S13(等價)外皆轉紅;改動行之機械變異 140 項,136 項轉紅,4 項等價.未以本版跑下游套件之測試.
 - 求解之範圍(方向、期間、組成、過濾函數)給了而無效即拒絕(規則帳本 WS-RG-01 ~ 03;基準 2.0.96):全套 `npm test` 445 案全綠、0 pending(新增 8 案;改前之 `src` 配新測試 6 案失敗,另 2 案為對照);使用本套件之 w-trade-strategy 以本版跑求解相關 3 個測試檔 60 案全綠.
 - 發布前複驗(晚於 2.0.95;`w-trade-backtest` 下限 ^1.1.90):全套 `npm test` 437 案全綠、0 pending.
 
@@ -50,12 +51,16 @@
 | 舊策略檔讀不出可比較之內容(含口徑 `settings`／`unit`／`timeBasis`／`intervalSec` 無法解讀)時拒寫(`code` 系統碼／`E_PARSE`／`E_READ`) | 已做 | WS-FW-06、WS-BU-08、WS-TB-04 | `unit-estimKeysRefuse`〈WS-FW-06〉 |
 | 四個進入點之位置參數、`numTrade`、雜湊碰撞之訊息為固定文字,不含輸入值 | 已做 | WS-FW-08 | `unit-rejectMessage`〈WS-FW-08〉 |
 | 寫入前於同一段同步程式內重讀同名檔並重做優劣比較(存檔前重跑期間他寫入者寫入之較佳策略不被覆寫) | 已做 | WS-FW-09 | `unit-rejectMessage`〈WS-FW-09〉 |
+| 存檔前重跑者以重跑之成績重算三門檻並比較優劣,未達或不較佳者不寫;評估核心之成績只用來略過重跑 | 已做 | WS-FW-10 | `unit-estimKeysPerf`〈WS-FW-10〉 |
 | 策略夾為指向資料夾之連結時寫入端與讀取端皆拒;跟隨連結後或本身之狀態讀不到者 throw `failed to read the strategy folder`(系統錯誤碼在 `code`),先於載入數據、讀取任何選項與建立資料夾(既有之檔案、尚不存在者之狀態讀不到時亦同) | 已做 | WS-FW-07 | 〈WS-FW-07〉 |
 | `readStrategies` 之策略夾狀態、列舉或須讀之策略檔內容讀不到時 throw `failed to read the strategy folder`(系統有提供錯誤碼時在 `code`),不回空陣列、不少列;不存在(含循環連結)、檔案、非 json 者照舊;無效之 `fd` 不論型別皆印出並回空陣列 | 已做 | WS-RS-01、02、04 | `unit-readStrategies`〈WS-RS-01、WS-RS-02、WS-RS-04〉 |
+| `readStrategies` 以分隔字串原樣切開 `tid` 與舊式檔名(不去空白、不略過空段) | 已做 | WS-RS-05 | `unit-readStrategies`〈WS-RS-05〉 |
 
 已知缺口與待辦:
 
 - `readStrategies`:狀態讀不到之子資料夾會被列為檔案(WS-RS-03).
+- 評估核心低估之策略不入庫:核心未達門檻或不高於既有策略者不重跑(WS-FW-10,刻意).
+- 晚於 2.0.99 之前以存檔前重跑寫入之策略檔可能未達其 `solve` 所記之門檻,或較被其覆寫者差;不回頭清理,由使用端以檔內 `summary` 核對.
 - 列舉策略資料夾之他套件(非經 `readStrategies` 者)須自行略過 `*.tmp`(只在寫入中或行程被終止後出現).
 - 拒寫即中止整輪求解:既有策略庫若有損毀檔(例如舊版就地覆寫時中斷所留),算到該 `tkid` 之求解會 reject,須人工移除或修復;訊息不帶檔名(固定訊息).
 - 舊檔之身分欄(`tkid`／`name`／`interval`／`keys`)缺漏或型別不合者照舊不比對(WS-KN-02).
@@ -71,14 +76,13 @@
 | `opt.unit` 之檢測、轉型與落地(`settings.unit`;每策略一份副本;落地者取自 `buildBaseUnitNotional` 回傳之 `unit`) | 已做 | WS-BU-02 | 同上 + S2／S8／U1 |
 | 單一策略不設持倉門檻;適應函數與入庫門檻不含本金絕對值 | 已做(程式未改,測試固化) | WS-BU-03、04 | S3 |
 | 檔名不變 | 已做(程式未改,測試固化) | WS-BU-05 | S6 |
-| 動態載入 `buildBaseUnitNotional`(給 `unit`、或舊策略檔含 `settings.unit` 時才載入) | 已做 | WS-BU-06 | S9(Node ≥ 20.6 或 18.19)、`unit-estimKeysRefuse`(`oldunit`) |
+| 靜態匯入 `buildBaseUnitNotional`(不留舊版容忍分支) | 已做 | WS-BU-06 | S9(Node ≥ 20.6 或 18.19) |
 | 日誌(給 `unit` 時顯示最大持倉名義) | 已做 | WS-BU-07 | L1 |
 | 新舊口徑混存(同 tkid 覆寫前比對 `settings.unit`) | 已做 | WS-BU-08 | M1 |
 
 已知缺口與待辦:
 
-- `dist/`(UMD)路徑下動態載入 `buildBaseUnitNotional`:2026-11-30 以暫存鏡像編譯之 UMD 帶 `opt.unit` 實跑成功(單一寫檔);發布版 `dist/` 由發布流程編譯,未另測.
-- S9 以解析鉤子在子行程模擬回測套件缺檔,驗的是「本套件自身不依賴該檔」,不是「與真正之舊版回測套件併用」;`package.json` 未宣告 `engines`,Node 較舊者略過該兩案.回測套件下限已 ≥ 1.1.43 後,該舊版容忍分支(拋 `opt.unit requires w-trade-backtest >= 1.1.40 …`)實際不可達,依主控「未給 `unit` 不載入該檔」之裁定保留,是否改靜態匯入待裁定.
+- S9 以解析鉤子在子行程模擬回測套件缺檔;`package.json` 未宣告 `engines`,Node 較舊者略過該案.
 - 日誌之「最大持倉名義」只取摘要可得之 `uTradeAllMax`;每單名義之範圍不在摘要內,未顯示.
 - 混存警告只在 `useShowLog` 為 `true` 時輸出.
 
@@ -97,6 +101,7 @@
 | 未給時逐位不變 | 已做 | WS-GL-09 | 〈WS-GL-09〉+ 與 2.0.43 之對拍 |
 | 不依賴特定期別;期別標籤依實際時間跨度換算之鍵名無碰撞 | 已做(程式未改,測試固化) | WS-KN-01 | 〈WS-KN-01〉 |
 | 覆寫前比對舊檔之 `keys`(不同即 `hash collision`;舊檔無 `keys` 不比對) | 已做 | WS-KN-02 | `unit-estimKeysGuard`〈WS-KN-02〉 |
+| `estimKeys` 拒收含 `tid` 分隔字串之 key | 已做 | WS-KN-03 | `unit-rejectMessage`〈WS-KN-03〉 |
 
 已知缺口與待辦:
 
@@ -149,11 +154,24 @@
 已知缺口與待辦:
 
 - 下界只反映本次呼叫所知;他行程同時寫入「較差」之值、刪檔或寫壞檔時,本次呼叫不重讀而行為與改前不同(見規則帳本 WS-PF-03 之已知差異);同一資料夾由多個行程只寫較佳值者不受影響.
-- 寫入後之下界,其值取自寫出內容,而「身分與口徑同本次」仍為推定:自訂評估核心就地改寫傳入之 `strategy`(如 `settings` 之時間口徑)時,2.0.76 會因口徑不同再覆寫,現版依下界判不寫.待裁示.
+- 寫入後之下界,其值取自寫出內容,而「身分與口徑同本次」仍為推定:自訂評估核心就地改寫傳入之 `strategy`(如 `settings` 之時間口徑)時,2.0.76 會因口徑不同再覆寫,現版依下界判不寫.2026-12-29 裁定不改:README 已載明前提為評估核心不改寫傳入之 `strategy`.
 - 「官方回測之重跑延後」(找到較佳者後再以官方回測重算)未做,另案評估.
 - `estimFinder`／`estimPicks` 讀自用之鍵後把同一 `opt` 轉傳下層,整條呼叫鏈上這些鍵仍被讀兩次(各函數內一次);未改.
 - 下游策略庫套件之 `oml` 保留鍵未含 `provideData`(使用者若自給即生效);由該套件之配合案處理.
 - `estimPicks` 之序列提供者未改用 `opt.provideData`.
+- 共用 `opt.provideData` 而每次時間窗不同者,其快取由呼叫端以 `clear()` 清除(README 已載);求解耗時隨 key 數約平方成長(使用局部搜尋者;README 與 JSDoc 已載).
+
+## 求解之範圍(方向、期間、組成、過濾函數)
+
+| 項 | 狀態 | 規則帳本 | 測試 |
+|---|---|---|---|
+| `estimFinder` 之 `opt.mode`、`opt.timeStart`、`opt.timeEnd`、`opt.comps` 給了而無效即拒 | 已做 | WS-RG-01 | `unit-estimFinder` |
+| `comps` 恰三段(空段亦計)、各為 0 以上之安全整數;大於該類 key 數者取全部 | 已做 | WS-RG-02 | `unit-estimComps`〈WS-RG-02〉 |
+| 三個過濾函數給了而非函數即拒 | 已做 | WS-RG-03 | `unit-estimPicks`〈WS-RG-03〉 |
+
+已知缺口與待辦:
+
+- `estimPicks` 之 `funPickKeys` 非函數時之訊息為 `funPickKeys is not a function`,不含輸入值而格式與其他位置參數(`invalid <名稱>: must be …`)不同;未改.
 
 ## 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`)
 
@@ -163,10 +181,11 @@
 | 給了時方向、組成、挑 key 依序只經它(`randIntOf`、`randIntsNdpOf` 之公式同 `w-optimization`,只有一個候選時不取值),其後原樣交給最佳化函數 | 已做 | WS-RD-02 | 〈WS-RD-02〉13 案 |
 | 未給時程式路徑與取值之次序不變 | 已做 | WS-RD-03 | 〈WS-RD-03〉3 案、`test/tools/abSolve.mjs`(不入全套) |
 | 同一輸入與同一序列之策略檔、回傳值、日誌逐位相同(`solve.timeSolved`、`summary.timeTest` 除外) | 已做 | WS-RD-04 | 〈WS-RD-04〉 |
+| 候選之指標 key 依字碼單元排序,同一序列之結果與檔案系統之列舉順序無關 | 已做 | WS-RD-05 | `unit-estimPicks`、`unit-estimFinderRandom`〈WS-RD-05〉 |
 
 已知缺口與待辦:
 
 - 只有一個候選時不取值,與 `w-optimization` 之 `randInt`(一律取值)差一處;已裁定(2026-12-06)照此(改為一律取值則下游之決定性夾具之產出改變),差異寫於 `src/_random.mjs` 檔頭與 JSDoc、規則帳本 WS-RD-02.
-- 不重複抽樣自寫於 `src/_random.mjs`(wsemi 無收產生函數之版本);wsemi 提供後改用.
+- 不重複抽樣自寫於 `src/_random.mjs`;wsemi 1.9.129 已提供收產生函數之版本,但只剩一個候選之步仍取值,改用會改變給了 `random` 者之取值序列,2026-12-29 裁定保留自寫(回饋 #38).
 - 寫策略檔之暫存檔名仍耗用 `Math.random`(wsemi 之原子寫入),不影響結果;以攔截 `Math.random` 重現者之序列於首次寫檔後錯開(README 已載).
 - `opt.random` 為繼承或不可列舉之屬性時,選多空、選組成與挑 key 用它而最佳化函數收不到(`estimKeys` 之 `rest()` 只轉傳自有可列舉之鍵,`opt` 其餘各鍵同);已記為已知限制(不修),見規則帳本 WS-RD-01、JSDoc 與 README.

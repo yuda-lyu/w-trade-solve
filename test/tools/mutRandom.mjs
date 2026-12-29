@@ -82,12 +82,12 @@ let muts = [
     {
         id: 'S9',
         desc: '已給mode時仍先取一次值(方向取值不看opt.mode)',
-        edits: [{ file: FIND, from: `let mode = ''\n    if (isestr(useMode)) {`, to: `let mode = ''\n    if (random !== null) {\n        random()\n    }\n    if (isestr(useMode)) {` }],
+        edits: [{ file: FIND, from: `let mode = ''\n    if (isGiven(useMode)) {`, to: `let mode = ''\n    if (random !== null) {\n        random()\n    }\n    if (isGiven(useMode)) {` }],
     },
     {
         id: 'S10',
         desc: '已給comps時仍先取一次值(組成取值不看opt.comps)',
-        edits: [{ file: FIND, from: `let comps = ''\n    if (isestr(uesComps)) {`, to: `let comps = ''\n    if (random !== null) {\n        random()\n    }\n    if (isestr(uesComps)) {` }],
+        edits: [{ file: FIND, from: `let comps = ''\n    if (isGiven(useComps)) {`, to: `let comps = ''\n    if (random !== null) {\n        random()\n    }\n    if (isGiven(useComps)) {` }],
     },
     { id: 'S11', desc: '未給時方向多取一次Math.random', edits: [{ file: FIND, from: 'mode = Math.random() < 0.5 ?', to: 'mode = (Math.random(), Math.random()) < 0.5 ?' }] },
     { id: 'S12', desc: '未給時挑key改經randIntsNdpOf(Math.random)', edits: [{ file: COMP, from: `: randomIntsNdpRange(0, up, n)`, to: `: randIntsNdpOf(Math.random, 0, up, n)` }] },
@@ -143,7 +143,7 @@ let prepare = () => {
         fs.copyFileSync(path.resolve(fdRepo, 'test', f), path.resolve(fdRoot, 'test', f))
     }
     fs.mkdirSync(path.resolve(fdRoot, 'test', 'tools'), { recursive: true })
-    for (let f of ['unsetRandomPreload.mjs', 'unsetRandomRun.mjs']) {
+    for (let f of ['strategyFs.mjs', 'unsetRandomPreload.mjs', 'unsetRandomRun.mjs']) {
         fs.copyFileSync(path.resolve(fdRepo, 'test', 'tools', f), path.resolve(fdRoot, 'test', 'tools', f))
     }
     fs.copyFileSync(path.resolve(fdRepo, 'package.json'), path.resolve(fdRoot, 'package.json'))

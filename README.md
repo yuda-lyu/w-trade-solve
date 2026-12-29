@@ -215,7 +215,7 @@ test()
 | 選項 | 形狀 | 行為 |
 |---|---|---|
 | `uIni` | 有效正數(數字或數字字串),預設 1000 | 通過檢測即轉為數值,寫入策略之 `settings.uIni`(研究用本金;只是夠大之名目值,績效以等效年化計).給予而非有效正數即 throw `invalid opt.uIni: must be a positive number` |
-| `unit` | 一般物件 `{ rule, buffer, units }`,預設 `null` | 下單之基礎單位 = 交易所之最小可下單數量(`w-trade-backtest` ≥ 1.1.40 之 `settings.unit`;`rule = { stepSize, minQty, minNotional }`,各為有效數字或數字字串且大於 0,可另帶查得時刻與來源等記錄欄,原樣落地).通過檢測後複製,並以 `buildBaseUnitNotional` 回傳之轉型後選項(`rule` 三欄、`buffer`、`units` 皆為數值,`units` 為整數;`buffer`、`units` 為 `null` 或未給時為預設 0.1 與 1,不寫入 `null`)覆蓋副本之對應欄位(本套件不另自行轉換;交易規則之記錄欄與 `unit` 之其他欄原樣保留),寫入策略之 `settings.unit`(每個策略各一份副本),回測依此定每單名義(不讀 `uTrade`).無效即 throw(訊息以 `invalid opt.unit` 起頭、不含輸入值),於載入數據前.給予時才動態載入 `w-trade-backtest/src/buildBaseUnitNotional.mjs` 並以之檢測(與回測各路徑檢測 `settings.unit` 者同一函數);該檔不存在或無預設匯出之函數時 throw `opt.unit requires w-trade-backtest >= 1.1.40 (src/buildBaseUnitNotional.mjs)…`;未給時不因本選項載入(僅於既有策略檔含 `settings.unit` 而須解讀時載入) |
+| `unit` | 一般物件 `{ rule, buffer, units }`,預設 `null` | 下單之基礎單位 = 交易所之最小可下單數量(`w-trade-backtest` ≥ 1.1.40 之 `settings.unit`;`rule = { stepSize, minQty, minNotional }`,各為有效數字或數字字串且大於 0,可另帶查得時刻與來源等記錄欄,原樣落地).通過檢測後複製,並以 `buildBaseUnitNotional` 回傳之轉型後選項(`rule` 三欄、`buffer`、`units` 皆為數值,`units` 為整數;`buffer`、`units` 為 `null` 或未給時為預設 0.1 與 1,不寫入 `null`)覆蓋副本之對應欄位(本套件不另自行轉換;交易規則之記錄欄與 `unit` 之其他欄原樣保留),寫入策略之 `settings.unit`(每個策略各一份副本),回測依此定每單名義(不讀 `uTrade`).無效即 throw(訊息以 `invalid opt.unit` 起頭、不含輸入值),於載入數據前.檢測用 `w-trade-backtest/src/buildBaseUnitNotional.mjs`(與回測各路徑檢測 `settings.unit` 者同一函數) |
 
 - 未給 `uIni` 與 `unit`(或為 `null`)時,策略之 `settings` 與求解行為逐位不變(`{ uIni: 1000, uTrade: 1, rTakeProfit, rStopLoss, rFee: 0.0005 }`).
 - 數值收數字或數字字串,通過檢測即轉為數值後使用與落地:策略檔內為數值,不是呼叫端給的原字串;`unit` 落地者即 `buildBaseUnitNotional` 回傳之轉型後選項(不偏離回測套件之解析).
@@ -226,7 +226,7 @@ test()
 - 檔名只依幣種、週期、指標組成與交易次數級距;`unit` 只改每單名義、不改進場與交易次數,故同一策略之檔名不變.
 - **新舊口徑混存**:同 tkid 已有策略時,若既有策略檔之 `settings.unit` 與本次不同(一方有一方無,或交易規則三欄、緩衝、單位數不同;查得時刻與來源不計,數字字串與數字之同值視為相同),不以等效年化比較,以本次口徑覆寫,並於 `useShowLog` 為 `true` 時於日誌記一行警告(不帶值);口徑相同者照舊以等效年化比較.
 - `useShowLog` 之日誌:未給 `unit` 時「每次下單金額」為 `uTrade`;給 `unit` 時各單名義依基礎單位而異,改顯示「最大持倉名義(基礎單位)」(摘要之 `uTradeAllMax`,摘要缺此欄時為空字串).
-- 測試(以模組解析鉤子模擬回測套件缺檔)需 Node ≥ 20.6(或 18.19)之 `module.register`;不支援之版本略過該案並印出原因.
+- 測試(以模組解析鉤子模擬回測套件缺檔與替換其函數)需 Node ≥ 20.6(或 18.19)之 `module.register`;不支援之版本略過該案並印出原因.
 
 ```js
 let m = await wts.estimKeys(ott, name, symbol, interval, fdOhlc, fdParam, timeStart, timeEnd, 'long', keys, fdData, {
@@ -294,11 +294,13 @@ let m = await wts.estimKeys(ott, name, symbol, '1day', fdOhlc, fdParam, timeStar
 同一次 `estimKeys`(及經 `opt` 原樣傳遞之 `estimPicks`／`estimComps`／`estimFinder`)之內:
 
 - **重複之設計變數組不再評估**:最佳化函數送入之設計變數組(各元素皆為數值之陣列)以其精確值為鍵記憶評估結果(只在該次呼叫內).重複之組未達入庫三門檻者,或達門檻而本次已知其策略檔之等效年化不低於其值者(覆寫前之比較必不覆寫),直接回傳評估核心之適應值(與重新評估所得相同),不再呼叫評估核心、不存檔前重跑、不讀寫策略檔,日誌照記(序號為該次評估之序號);其餘重複之組照常評估.前提為評估核心是策略之決定性函數(同一策略恆得同一摘要),且不改寫傳入之 `strategy`;注入之 `funRunStrategyCustom` 若帶隨機或依呼叫次數而變,重複之組不會重新評估;若就地改寫傳入之 `strategy`(如改 `settings` 之口徑),覆寫前比較之下界可能以改寫後之口徑判斷而不覆寫.
-- **覆寫前比較之下界**:本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準),且所知之等效年化不低於新值時,不再讀檔即判為不覆寫.同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑,且評估核心與存檔前重跑之等效年化相同),結果與每次讀檔相同;他寫入者於本次呼叫期間寫入較低之值、刪除或改壞策略檔、以雜湊碰撞之 `keys` 寫同檔名,或讀檔遇暫時性錯誤時,本次可能略過重讀所會產生之寫入或錯誤(`E_PARSE`、`hash collision`、讀檔失敗之 reject).
-- **寫入前重做比較**:有存檔前重跑(`opt.useRunStrategyBeforeSave`)者,重跑之前先讀一次同名檔,已有較佳者即不重跑;重跑結束後,於同一段同步程式內重讀同名檔、比較、寫入,故重跑期間他寫入者(同一行程之另一次呼叫、worker 執行緒或另一行程)寫入之較佳策略不會被覆寫.**剩餘之間隙**:「重讀同名檔」至「暫存檔改名完成」之間,**另一執行緒或行程**恰於此時寫入同名檔者仍可能被覆寫(同一執行緒內之他次呼叫不會插入;改名遇占用而重試時此間隙延長);本套件不以檔案鎖排除之,須完全避免者使各寫入者用不同之 `fdData`.
+- **覆寫前比較之下界**:本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準),且所知之等效年化不低於新值時,不再讀檔即判為不覆寫.同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑),結果與每次讀檔相同(所知之值皆為策略檔內之值,評估核心與存檔前重跑之等效年化不同者亦同);他寫入者於本次呼叫期間寫入較低之值、刪除或改壞策略檔、以雜湊碰撞之 `keys` 寫同檔名,或讀檔遇暫時性錯誤時,本次可能略過重讀所會產生之寫入或錯誤(`E_PARSE`、`hash collision`、讀檔失敗之 reject).
+- **存檔前重跑以重跑之結果決定是否入庫**(`opt.useRunStrategyBeforeSave`):評估核心之成績只用來略過重跑——未達入庫三門檻,或同名檔已有等效年化不低於其值之策略者,不重跑亦不寫檔(故評估核心低估之策略不入庫).重跑結束後以其摘要重算檔名與三門檻,未達門檻者不寫檔;與同名檔之優劣比較一律用重跑之等效年化,不論檔名是否改變.
+- **寫入前重做比較**:重跑結束後,於同一段同步程式內重讀同名檔、比較、寫入,故重跑期間他寫入者(同一行程之另一次呼叫、worker 執行緒或另一行程)寫入之較佳策略不會被覆寫.**剩餘之間隙**:「重讀同名檔」至「暫存檔改名完成」之間,**另一執行緒或行程**恰於此時寫入同名檔者仍可能被覆寫(同一執行緒內之他次呼叫不會插入;改名遇占用而重試時此間隙延長);本套件不以檔案鎖排除之,須完全避免者使各寫入者用不同之 `fdData`.
 - **只在需要時取**:`solve.timeSolved` 於要寫入策略檔時才以 `ott()` 取得(仍為 `solve` 之末鍵);`useShowLog` 之日誌摘要只在其為真值時組成.
 - **`opt` 每鍵只讀一次**:一次 `estimKeys` 內 `opt` 之各鍵只讀取一次,傳給最佳化函數者之鍵同 `{ ...opt }`、值為讀得者.
-- 以上皆不改策略檔、回傳值與日誌(`solve.timeSolved` 之值為寫檔之當下).
+- 重複評估之記憶、比較之下界、只在需要時取與 `opt` 之讀取方式,皆不改策略檔、回傳值與日誌(`solve.timeSolved` 之值為寫檔之當下).
+- **求解耗時隨 key 數增加**:評估次數與單次評估之條件數同時增加.以 5、10、20 個 key 量測,使用局部搜尋者(各演算法之預設)「評估次數 × key 數」於 key 數每加倍時約為 3.5～4.5 倍,即約隨 key 數之平方或略高成長;不使用者(`LocalSearchMethod: 'None'`)評估次數大致不變,約成正比.key 多時宜先縮小族群數與 `NContiguous` 試算.
 
 | 選項 | 形狀 | 行為 |
 |---|---|---|
@@ -312,12 +314,14 @@ for (let i = 0; i < 10; i++) {
 }
 ```
 
+共用提供者時,每個不同之時間窗各留一份過濾後之序列於其快取,不會自行釋放:以大量不同時間窗重複求解者(例:滾動時間窗),定期呼叫 `provideData.clear()`(其後之求解會重新讀檔;見 `w-data-tdprovide` 之〈快取與記憶體〉).
+
 ### 可重現之隨機取值(`opt.random`)
 `estimFinder`、`estimComps`(及經 `opt` 原樣傳遞至 `estimKeys` 之最佳化函數)可另給 `random`,與 `w-optimization` 之 `opt.random` 同名同契約(產生 [0,1) 之函數,回傳值不檢):
 
 | 選項 | 形狀 | 行為 |
 |---|---|---|
-| `random` | 函數;預設 `null` | 給予時,本次呼叫之隨機取值依序只經它:①`estimFinder` 未給 `opt.mode` 時之方向(`random() < 0.5` 為 `'long'`);②`estimFinder` 未給 `opt.comps` 時之組成(18 種之第 `floor(random() * 18)` 種);③挑 key,依一般、指數、成交量類之序,各類以部分 Fisher–Yates 不重複取樣(第 i 步與第 `i + floor(random() * (候選數 − i))` 個互換;只剩一個候選之步不呼叫);④原樣交給最佳化函數(其隨機取值只經它).故同一輸入與同一 `random` 序列之策略檔、回傳值與日誌逐位相同(`solve.timeSolved`、`summary.timeTest` 為當下時刻除外;寫策略檔之暫存檔名仍各耗用一次 `Math.random`,不影響結果).`undefined`、`null` 為未給,同既有(`Math.random`、lodash `sample`、wsemi `randomIntsNdpRange`,取值之次序不變).給了而非函數(含 `false`、`0`、`''` 等假值)即 throw `invalid opt.random: must be a function`(不含輸入值),先於任何取值、建立 `fdData` 與載入數據.`random` 須為 `opt` 之自有可列舉屬性(繼承或不可列舉者,選多空、選組成與挑 key 會用到而最佳化函數收不到) |
+| `random` | 函數;預設 `null` | 給予時,本次呼叫之隨機取值依序只經它:①`estimFinder` 未給 `opt.mode` 時之方向(`random() < 0.5` 為 `'long'`);②`estimFinder` 未給 `opt.comps` 時之組成(18 種之第 `floor(random() * 18)` 種);③挑 key,依一般、指數、成交量類之序,各類以部分 Fisher–Yates 不重複取樣(第 i 步與第 `i + floor(random() * (候選數 − i))` 個互換;只剩一個候選之步不呼叫);④原樣交給最佳化函數(其隨機取值只經它).候選之 key 先依字碼單元(UTF-16)排序,故同一輸入與同一 `random` 序列之策略檔、回傳值與日誌逐位相同,不隨檔案系統列舉檔案之順序而異(`solve.timeSolved`、`summary.timeTest` 為當下時刻除外;寫策略檔之暫存檔名仍各耗用一次 `Math.random`,不影響結果).`undefined`、`null` 為未給,同既有(`Math.random`、lodash `sample`、wsemi `randomIntsNdpRange`,取值之次序不變).給了而非函數(含 `false`、`0`、`''` 等假值)即 throw `invalid opt.random: must be a function`(不含輸入值),先於任何取值、建立 `fdData` 與載入數據.`random` 須為 `opt` 之自有可列舉屬性(繼承或不可列舉者,選多空、選組成與挑 key 會用到而最佳化函數收不到) |
 
 ```js
 import pseudoRandom from 'wsemi/src/pseudoRandom.mjs'
@@ -337,6 +341,17 @@ await wts.estimFinder(ott, name, symbol, interval, fdOhlc, fdParam, fdData, { ra
 | `intervalSec`／`timeBasis` | 不附加(等同 `'open'`) | 以開盤時刻標籤計持倉天數與回測天數,較長週期之偏差較大(例:日線之持倉天數多算 1 日、回測天數少算末根);需依實際時點計者給 `timeBasis: 'span'` 與 `intervalSec` |
 
 ## Breaking changes
+- With `opt.useRunStrategyBeforeSave: true`, the rerun now decides whether a strategy is saved (after 2.0.99). `estimKeys`, `estimPicks`, `estimComps` and `estimFinder` are affected. Nothing changes when the evaluation function and the rerun return the same result.
+  - Thresholds: after the rerun, `opt.thNumTrade`, `opt.thRWin` and `opt.thREquivalentCumuProfitOrLossFinalNormYear` are checked again with the summary of the rerun, and a strategy that fails one of them is not saved. Before, only the evaluation function was checked, so a file could hold a strategy below the thresholds.
+  - Comparison with the saved strategy of the same name: it always uses the equivalent annual return of the rerun. Before, the result of the evaluation function was used unless the file name changed, so a worse strategy could replace a better one.
+  - Log: with `opt.useShowLog`, the line about overwriting shows the return of the rerun and is printed only when the file is really overwritten.
+  - Fitness: the optimizer always receives the fitness of the evaluation function. Before, an evaluation that was rerun returned the fitness of the rerun, so the same design variables could get two different values. The saved file still holds the fitness of the rerun.
+  - What to do: do not expect a file for every evaluation that meets the thresholds. If too few strategies are saved, make the evaluation function closer to the rerun, or lower the thresholds. Files written by earlier versions are not checked again; to clean them up, compare the `summary` in each file with your thresholds.
+- `estimPicks`, `estimComps` and `estimFinder` now sort the indicator keys by UTF-16 code unit before they are filtered and picked (after 2.0.99), so the same `opt.random` gives the same result on every file system. Before, the order was the one in which the file system lists the files. On Windows (NTFS), the result of a given seed changes when the names in `fdParam` mix upper and lower case, or have `_` in one name where another name has a letter. A `funPickKeys` or `opt.funFilterKeys*` function that picks by position may also get a different key. What to do: pick by name rather than by position, and do not compare the result of a seed with one from an earlier version.
+- `opt.comps` of `estimComps` and `estimFinder` must have exactly three parts between the commas (after 2.0.99). Before, empty parts were dropped, so `'2,,1,0'` and `'2,1,0,'` were read as `'2,1,0'`; they are now rejected with `invalid comps: must be a string 'a,b,c' of three counts`. What to do: remove the extra comma. A count can now be any safe integer of 0 or more (before, a count above 4294967295 was rejected); a count larger than the number of keys of its class still takes all of them.
+- `estimKeys` rejects a key that contains the separator `' ║ '`, or that ends with `' ║'`, with `invalid keys: must not contain the separator ' ║ '` before any data is loaded (after 2.0.99). Before, such a key was saved, but `readStrategies` split it into several parts. What to do: rename the file in `fdParam`.
+- `readStrategies` splits `tid` and the old file names exactly at the separator (after 2.0.99): spaces at the ends of a part and empty parts are kept. Before, they were removed, so `ps` could differ from the keys. Names without such spaces or empty parts give the same result as before.
+- `w-trade-backtest/src/buildBaseUnitNotional.mjs` is now imported when this package is loaded (after 2.0.99). Before, it was loaded only when `opt.unit` or a saved `settings.unit` was used, and the error `opt.unit requires w-trade-backtest >= 1.1.40 …` was thrown when the file was missing. With such an old version, loading this package now fails. What to do: install the version of `w-trade-backtest` required in `package.json`.
 - Options that decide what is searched are no longer replaced by a random or default value when they are given but invalid (after 2.0.96). What to do: pass a valid value, or leave the option out (`undefined` or `null`) to keep the random or default choice.
   - `estimFinder`: `opt.mode`, `opt.timeStart`, `opt.timeEnd` and `opt.comps` now reject with the messages of `estimComps` (`invalid mode: …`, `invalid timeStart: …`, `invalid timeEnd: …`, `invalid comps: …`). An empty string is invalid too. Before, `mode: 5` searched a random direction, and a `Date` object given as `timeStart` or `timeEnd` searched the default period.
   - `estimComps` (and `opt.comps` of `estimFinder`): each of the three counts must be an integer of 0 or more. Before, `'x,1,0'` and `'-2,1,0'` counted as 0 and `'2.6,1,0'` was rounded. A count larger than the number of keys of its class still takes all keys of that class.

@@ -8,7 +8,7 @@ import isfun from 'wsemi/src/isfun.mjs'
 //randIntsNdpOf(random, lo, hi, n): 回傳[lo,hi]內min(n, 個數)個不重複整數(順序亦隨機), 部分Fisher-Yates(同w-optimization之randIntsNdp), 每步以randIntOf取值(故只剩一個候選之步不呼叫random)
 //random之回傳值不檢測(同w-optimization)
 //
-//自寫之理由: 已依賴之wsemi無收產生函數之不重複抽樣(randomIntsNdpRange用載入時捕捉Math.random之lodash, pseudoRandomIntsNdpRange收種子), w-optimization之同功能為其內部檔(_random.mjs)不對外; wsemi日後提供收產生函數之不重複抽樣時改用之(本檔之randIntsNdpOf隨之移除)
+//自寫之理由: wsemi之randomIntsNdpRange已收opt.random且抽樣演算法相同, 惟其只剩一個候選之步亦取值, 本檔不取值; 改用之會改變給了random者其後之取值序列(同一種子之結果不同), 故保留自寫(2026-12-29裁定)
 
 
 /**
