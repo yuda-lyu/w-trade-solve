@@ -915,17 +915,17 @@ console.log(calcLevelNumTrade(0, opt), calcLevelNumTrade(2, opt), calcLevelNumTr
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>依指標組成comps隨機挑選keys，再率定各key之門檻與止盈止損，求解最佳策略</p>
-<p>comps為以逗號分隔之3個數字字串，依序代表由一般類(keysNorm)、指數類(keysIndex)與成交量類(keysVolumn)各隨機挑選之key個數，例如'2,1,0'代表挑2個一般類、1個指數類與0個成交量類，個數超過該類之key數時取該類全部
+<p>comps為以逗號分隔之3個數字字串，依序代表由一般類(keysNorm)、指數類(keysIndex)與成交量類(keysVolumn)各隨機挑選之key個數，例如'2,1,0'代表挑2個一般類、1個指數類與0個成交量類，各段前後空白不計，個數超過該類之key數時取該類全部(順序仍為隨機)
 未給予opt.random時各類皆以randomIntsNdpRange不重複隨機取樣，故同一comps每次執行所挑之keys不同
-給予opt.random(產生[0,1)之函數，同w-optimization之opt.random)時，各類改以它做部分Fisher-Yates之不重複取樣(依一般、指數、成交量之序；只剩一個候選之步不呼叫)，並原樣交給最佳化函數，故同一輸入與同一random序列之結果逐位相同(solve.timeSolved與summary.timeTest除外)
-comps非3段、或任一段非0以上之整數(例如'x,1,0'、'-2,1,0'、'2.6,1,0')時throw，opt.random給了而非函數時throw 'invalid opt.random: must be a function'，其餘檢核與分類邏輯同estimPicks(含fdData之檢測，以及fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject)</p>
+給予opt.random(產生[0,1)之函數，同w-optimization之opt.random)時，各類改以它做部分Fisher-Yates之不重複取樣(依一般、指數、成交量之序；只剩一個候選之步不呼叫)，並原樣交給最佳化函數，故同一輸入與同一random序列之結果逐位相同(solve.timeSolved與summary.timeTest除外；候選之順序同estimPicks，不隨檔案系統而異)
+comps以逗號切開後非恰為3段(空段亦計，例如'2,,1,0'、'2,1,0,')、或任一段非0以上之安全整數(例如'x,1,0'、'-2,1,0'、'2.6,1,0')時throw，opt.random給了而非函數時throw 'invalid opt.random: must be a function'，其餘檢核與分類邏輯同estimPicks(含fdData之檢測，以及fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject)</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimComps.test.mjs">Github</a></p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="estimComps.mjs.html">estimComps.mjs</a>, <a href="estimComps.mjs.html#line46">line 46</a>
+        <a href="estimComps.mjs.html">estimComps.mjs</a>, <a href="estimComps.mjs.html#line45">line 45</a>
     </li></ul></dd>
     
 
@@ -1362,7 +1362,7 @@ await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2
                 </td>
             
 
-            <td class="description last"><p>輸入指標組成字串，為逗號分隔之3個0以上整數，例如'2,1,0'</p></td>
+            <td class="description last"><p>輸入指標組成字串，為逗號分隔之恰3個0以上整數(至安全整數上限)，例如'2,1,0'</p></td>
         </tr>
 
     
@@ -1574,7 +1574,7 @@ await estimComps(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '2
     <dd class="tag-description"><ul class="dummy"><li><p>以隨機之交易方向與指標組成求解最佳策略</p>
 <p>供批次探索用之進入點，未指定時mode由'long'與'short'隨機取一，comps由18種預設組成隨機取一，故重複呼叫即可隨機探索各種策略
 未指定時timeStart預設為'2022-07-01T00:00:00'，timeEnd則依mode給予不同值: 做多為'2025-04-08T00:00:00'(須涵蓋暴跌數據)，做空為'2025-10-06T00:00:00'(須涵蓋暴漲數據)，藉此提高率定難度
-給予opt.random(產生[0,1)之函數，同w-optimization之opt.random)時，選多空(未給mode時)、選組成(未給comps時)、各類挑key(estimComps)與最佳化函數之一切隨機取值皆只經它，依序為: 多空1次、組成1次、各類key依一般、指數、成交量之序，其後交由最佳化函數；取整數時只有一個候選者不呼叫(如各類只有1個key而挑1個)；故同一輸入與同一random序列之求解結果逐位相同(solve.timeSolved與summary.timeTest為當下時刻除外)；未給時同既有(Math.random、lodash sample與wsemi randomIntsNdpRange)
+給予opt.random(產生[0,1)之函數，同w-optimization之opt.random)時，選多空(未給mode時)、選組成(未給comps時)、各類挑key(estimComps)與最佳化函數之一切隨機取值皆只經它，依序為: 多空1次、組成1次、各類key依一般、指數、成交量之序，其後交由最佳化函數；取整數時只有一個候選者不呼叫(如各類只有1個key而挑1個)；故同一輸入與同一random序列之求解結果逐位相同(solve.timeSolved與summary.timeTest為當下時刻除外；候選之key先經排序，結果不隨檔案系統之列舉順序而異)；未給時同既有(Math.random、lodash sample與wsemi randomIntsNdpRange)
 給予opt.mode、opt.timeStart、opt.timeEnd、opt.comps而無效(含空字串)時throw，不改用隨機值或預設，訊息同estimComps；undefined與null為未給
 name、symbol、interval、fdOhlc、fdParam與fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)時throw；opt.random給了而非函數時throw 'invalid opt.random: must be a function'(先於任何取值、建夾與載入數據)
 fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)</p>
@@ -2254,8 +2254,8 @@ await estimFinder(ott, 'btc', 'BTCUSDT', '4hr', './data/ohlc', './data/param', '
 <p>設計變數為[止損比例, 止盈比例, ...各key之門檻]，止損與止盈由opt.thsSl與opt.thsTp給予之百分比清單離散取值
 各key門檻取值範圍為[-thLim,thLim]切為thLim<em>20段，並各自平移+vdir與-vdir(vdir=thLim</em>5)為兩組，使解值恆大於0代表'&gt;'條件、恆小於0代表'&lt;'條件，還原時再扣除平移值，故單一設計變數即同時涵蓋大於與小於兩種條件
 未給opt.thsCond時thLim為2(格點為-2至2、步長0.1共41點，與K線週期及因子尺度無關)，還原之門檻取至小數3位；給opt.thsCond(門檻格點陣列)時改以其為各key共用之格點('&gt;'與'&lt;'兩組相同)，平移量vdir為max(格點絕對值之最大者,2)<em>5(格點落於[-2,2]者同為10)，每個key之設計變數可用值為格點數之2倍，還原時直接查回格點原值(不經浮點運算，入庫之門檻必為所給格點之一)
-以w-optimization之最佳化函數求解，由opt.methodOml指定演算法，各次計算皆以w-trade-backtest之runStrategy回測並經calcFitness計算適應值；亦可由opt.funRunStrategyCustom注入自訂評估核心加速求解(如以w-trade-backtest之buildStrategyFastSession預算first-touch表與因子對位序列)，注入僅回傳精簡欄位之核心時可配合opt.useRunStrategyBeforeSave於存檔前重跑完整回測，使落地summary維持完整欄位口徑；存檔前重跑後檔內numTrade、levelNumTrade、tkid、fitness與檔名皆由重跑之summary重新衍生，確保檔名與檔案內容同源一致；重算檔名與原檔名不同(評估核心與重跑結果跨級距)時，對新檔名重做存在檢查、身分驗證與優劣比較，新檔名已有更佳者則放棄本次寫入
-各次計算結果若同時滿足交易次數、勝率與最終等效年化盈虧三門檻，則以genStrategyFileName產生檔名存入fdData；檔名為tkid(tid+交易次數級距)之純函數，故直接組出檔名查詢既有策略(O(1)，不列舉全庫)，同tkid已有策略時僅於最終等效年化盈虧更佳時原地覆寫，故同tkid恆僅一檔；覆寫前驗證舊檔內tkid、name、interval與keys(舊檔有keys者)與本次一致，不一致代表雜湊碰撞(tid為keys縮寫而得，縮寫後相同而keys不同者其tkid與檔名皆同)，直接throw以避免無聲覆寫；舊檔存在而讀不出可比較之內容時一律不覆寫而reject(訊息為<code>invalid fdData: must allow reading existing strategy files</code>)：讀取失敗(如被他行程獨占或無權限)者code為系統錯誤碼(如EBUSY、EPERM、EACCES)，非json、非物件、其settings之口徑無法解讀(settings非物件、unit有值而buildBaseUnitNotional無法解析、timeBasis非'open'或'span'、'span'而intervalSec非正整數)、或須比較時其summary.rEquivalentCumuProfitOrLossFinalNormYear非百分比字串(空字串代表無交易，可比較)者code為'E_PARSE'；舊檔不存在者照常寫入
+以w-optimization之最佳化函數求解，由opt.methodOml指定演算法，各次計算皆以w-trade-backtest之runStrategy回測並經calcFitness計算適應值；亦可由opt.funRunStrategyCustom注入自訂評估核心加速求解(如以w-trade-backtest之buildStrategyFastSession預算first-touch表與因子對位序列)，注入僅回傳精簡欄位之核心時可配合opt.useRunStrategyBeforeSave於存檔前重跑完整回測，使落地summary維持完整欄位口徑；存檔前重跑後檔內numTrade、levelNumTrade、tkid、fitness與檔名皆由重跑之summary重新衍生，確保檔名與檔案內容同源一致；是否入庫亦以重跑之結果為準：重跑後以其summary重算三門檻，未達者不寫檔，寫入前之優劣比較一律用重跑之等效年化盈虧(不論檔名是否改變)；評估核心之成績於重跑之前只用來判斷是否需要重跑(其未達三門檻，或同檔名已有等效年化盈虧不低於其值之策略者，不重跑亦不寫檔，故評估核心低估之策略不入庫)；回傳給最佳化函數之適應值為評估核心者，惟有重跑之該次評估為重跑者
+各次計算結果若同時滿足交易次數、勝率與最終等效年化盈虧三門檻(有存檔前重跑者，重跑之結果亦須滿足)，則以genStrategyFileName產生檔名存入fdData；檔名為tkid(tid+交易次數級距)之純函數，故直接組出檔名查詢既有策略(O(1)，不列舉全庫)，同tkid已有策略時僅於最終等效年化盈虧更佳時原地覆寫，故同tkid恆僅一檔；覆寫前驗證舊檔內tkid、name、interval與keys(舊檔有keys者)與本次一致，不一致代表雜湊碰撞(tid為keys縮寫而得，縮寫後相同而keys不同者其tkid與檔名皆同)，直接throw以避免無聲覆寫；舊檔存在而讀不出可比較之內容時一律不覆寫而reject(訊息為<code>invalid fdData: must allow reading existing strategy files</code>)：讀取失敗(如被他行程獨占或無權限)者code為系統錯誤碼(如EBUSY、EPERM、EACCES)，非json、非物件、其settings之口徑無法解讀(settings非物件、unit有值而buildBaseUnitNotional無法解析、timeBasis非'open'或'span'、'span'而intervalSec非正整數)、或須比較時其summary.rEquivalentCumuProfitOrLossFinalNormYear非百分比字串(空字串代表無交易，可比較)者code為'E_PARSE'；舊檔不存在者照常寫入
 交易次數級距未給opt.levelNumTradeBounds時採calcLevelNumTrade之預設級距(與K線週期無關)，tkid為<code>${tid}:${levelNumTrade}</code>；給opt.levelNumTradeBounds(各級距之下界)時級距代碼為不大於交易次數之最大下界，tkid為<code>${tid}:${levelNumTrade}@${下界以逗號串接}</code>，檔名之雜湊隨之不同，故同一資料夾混用不同級距設定時各自去重、互不覆寫(覆寫前之tkid驗證亦含級距設定)
 策略檔內容除策略本體(tid、sid、name、symbol、interval、keyOhlc、mode、conds、settings)與summary、fitness外，另落地tkid、numTrade、levelNumTrade、keys與solve區塊(timeStart、timeEnd、methodOml、thNumTrade、thRWin、thREquivalentCumuProfitOrLossFinalNormYear、thsTp、thsSl、timeSolved；給opt.thsCond或opt.levelNumTradeBounds時另於thsSl之後記轉為數值之thsCond與levelNumTradeBounds，未給者不記)，使識別與求解條件欄位自足，不依賴檔名
 策略之settings為{uIni,uTrade,rTakeProfit,rStopLoss,rFee}，uIni取opt.uIni(未給為1000)、uTrade恆為1、rFee恆為0.0005；給opt.unit時另含unit(補齊buffer與units，交易規則之其他欄位如查得時刻與來源原樣保留)，回測依基礎單位定每單名義(不讀uTrade)，交易規則與緩衝隨策略檔落地；給opt.intervalSec或opt.timeBasis時再於其後附加有給之鍵(intervalSec、timeBasis，轉換後之值)，回測與重放依之；未給opt.uIni、opt.unit、opt.intervalSec與opt.timeBasis時settings與既有逐位相同
@@ -2266,14 +2266,14 @@ opt.uIni、opt.unit、opt.thsTp、opt.thsSl、opt.thsCond、opt.levelNumTradeBou
 opt.useShowLog為true時，日誌中之「每次下單金額」於未給opt.unit時為uTrade，給opt.unit時各單名義依基礎單位而異，改顯示summary可得之最大持倉名義(summary.uTradeAllMax)
 opt除下列各欄位外，其餘欄位皆原樣傳遞至所選之最佳化函數，兩者欄位名稱無重疊，故可一併給予求解設定；一次呼叫內opt之各鍵只讀取一次(傳給最佳化函數者之鍵同{ ...opt }，值為讀得者)
 各演算法共通之設定為NContiguous(最佳解連續未更新次數上限，預設100)、NRepeat、NCore、ModeOutLimit、UseRepeat、UseImmigration、LocalSearchMethod與funGetBetter、funGenerationBefore、funGenerationAfter三接口；族群數與迴圈數之欄位名稱各演算法不同，RGA與DE為Np與Ng、PSO為Np與Nl、HS為Ns與Ni、ACO為Na與Nl；另各演算法有其專屬超參數，如PSO之psoC1Start、RGA之rgaCrossover、DE之deF、HS之hsHMCR與ACO之acoAlphaStart等
-預設之求解量甚大(單一key約需1萬7千次回測)，僅需快速試算時可調小族群數與NContiguous
-name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、keys、fdData無效或mode非'long'或'short'時throw(fdData含NUL字元時訊息為<code>invalid fdData: must not contain a NUL character</code>；fdData本身為指向資料夾之連結(符號連結、junction、掛載點型)時訊息為<code>invalid fdData: must not be a link to a folder</code>，上層路徑經連結者不受限；fdData本身或其連結所指之狀態讀不到(權限、占用、開檔數過多等)時無從得知是否為連結，訊息為<code>failed to read the strategy folder</code>，不存在者不在此列)
+預設之求解量甚大(單一key約需1萬7千次回測)，僅需快速試算時可調小族群數與NContiguous；求解耗時隨key數增加：評估次數與單次評估之條件數同時增加，使用局部搜尋者(各演算法之預設)約隨key數之平方或略高成長，不使用者(LocalSearchMethod給'None')約成正比
+name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、keys、fdData無效或mode非'long'或'short'時throw(keys之任一元素含tid之分隔字串' ║ '者(含以' ║'結尾，與分隔字串相接後提早成為分隔者)無法由tid還原，訊息為<code>invalid keys: must not contain the separator ' ║ '</code>；fdData含NUL字元時訊息為<code>invalid fdData: must not contain a NUL character</code>；fdData本身為指向資料夾之連結(符號連結、junction、掛載點型)時訊息為<code>invalid fdData: must not be a link to a folder</code>，上層路徑經連結者不受限；fdData本身或其連結所指之狀態讀不到(權限、占用、開檔數過多等)時無從得知是否為連結，訊息為<code>failed to read the strategy folder</code>，不存在者不在此列)
 fdData不存在而無法建立(或既有者不是資料夾)時reject(訊息為<code>invalid fdData: must allow creating the folder</code>，於載入數據之前)
 策略檔以「寫暫存檔(<code>&lt;檔名&gt;.&lt;pid&gt;-&lt;時間戳&gt;-&lt;隨機碼&gt;.tmp</code>，同資料夾)再改名取代」寫出，改名遇占用類錯誤(Windows下目標檔被他行程開著)時重試至多10次(合計至多2.75秒)；寫入失敗(含摘要無法序列化)時reject(訊息為<code>invalid fdData: must allow writing strategy files</code>)，求解隨即中止，既有策略檔不變、不留暫存檔
 上述fdData之狀態、建立、讀舊檔與寫入之訊息皆不帶路徑與輸入值，原錯誤為系統錯誤(如EACCES、EPERM、ENOSPC)時其代碼設於錯誤物件之code
 同一次呼叫內，最佳化函數送入之設計變數組(各元素皆為數值之陣列)以其精確值為鍵記憶評估結果：重複之組未達入庫三門檻者，或達門檻而本次已知其策略檔之等效年化盈虧不低於其值者(覆寫前之比較必不覆寫)，直接回傳評估核心之適應值(與重新評估所得相同)，不再呼叫評估核心、不存檔前重跑、不讀寫策略檔，日誌照記(序號為該次評估之序號)；其餘重複之組照常評估；前提為評估核心是策略之決定性函數(同一策略恆得同一摘要)，注入之核心若帶隨機或依呼叫次數而變，重複之組不會重新評估
-是否寫入以寫入前之比較為準：有存檔前重跑者於重跑結束後，於同一段同步程式內重讀同名檔、比較、寫入，重跑期間他寫入者寫入之較佳策略不被覆寫；重讀至改名完成之間另一執行緒或行程恰寫入同名檔者仍可能被覆寫(不以檔案鎖排除)
-覆寫前之比較(不限於重複之組)：本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準)，且所知之等效年化盈虧不低於新值時，不再讀檔即判為不覆寫；同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑，且評估核心與存檔前重跑之等效年化相同)，結果與每次讀檔相同
+是否寫入以寫入前之比較為準：有存檔前重跑者於重跑結束後，於同一段同步程式內重讀同名檔、以重跑之等效年化盈虧比較、寫入，重跑期間他寫入者寫入之較佳策略不被覆寫(覆寫之日誌亦於此時才記，實際覆寫者恰記一行)；重讀至改名完成之間另一執行緒或行程恰寫入同名檔者仍可能被覆寫(不以檔案鎖排除)
+覆寫前之比較(不限於重複之組)：本次已讀過(身分與口徑皆同)或寫過同檔名之策略(寫過者以實際寫出內容之值為準)，且所知之等效年化盈虧不低於新值時，不再讀檔即判為不覆寫；同一資料夾之他寫入者(另一求解行程)只寫入較佳者時(同一基礎單位與時間口徑)，結果與每次讀檔相同(所知之值皆為策略檔內之值，評估核心與存檔前重跑之等效年化盈虧不同者亦同)
 求解時間solve.timeSolved於要寫入策略檔時才以ott()取得(不寫檔之評估不呼叫ott())；opt.useShowLog之日誌摘要只在其為true時組成
 給opt.provideData(預建之序列提供者，如以同一fdOhlc、fdParam建立之w-data-tdprovide)時，以其buildGetTimeSeriesByTimeRange(timeStart, timeEnd)取本次時間窗之序列查詢函數，不再由fdOhlc、fdParam建立提供者與讀檔(fdOhlc、fdParam仍須為非空字串)；同一行程內之多次呼叫共用同一提供者時，序列檔只讀一次(w-data-tdprovide依時間窗快取)；提供者之資料須與fdOhlc、fdParam一致且求解期間不變，本套件不檢查</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-estimKeys.test.mjs">Github</a></p></li></ul></dd>
@@ -2282,7 +2282,7 @@ fdData不存在而無法建立(或既有者不是資料夾)時reject(訊息為<c
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="estimKeys.mjs.html">estimKeys.mjs</a>, <a href="estimKeys.mjs.html#line373">line 373</a>
+        <a href="estimKeys.mjs.html">estimKeys.mjs</a>, <a href="estimKeys.mjs.html#line357">line 357</a>
     </li></ul></dd>
     
 
@@ -2781,7 +2781,7 @@ console.log(mShared.stopMode) //策略檔與未給provideData者相同
                 </td>
             
 
-            <td class="description last"><p>輸入待率定門檻之指標key字串陣列</p></td>
+            <td class="description last"><p>輸入待率定門檻之指標key字串陣列，各元素不可含分隔字串' ║ '(tid以其串接，含之者無法還原)</p></td>
         </tr>
 
     
@@ -3363,7 +3363,7 @@ console.log(mShared.stopMode) //策略檔與未給provideData者相同
                 </td>
             
 
-            <td class="description last"><p>輸入存檔前是否重跑一次回測並以其summary重新衍生檔案內容與檔名布林值，注入僅回傳精簡欄位之評估核心時應設true以維持策略檔欄位口徑，求解搜索仍全程使用自訂函數不受影響，預設false</p></td>
+            <td class="description last"><p>輸入存檔前是否重跑一次回測並以其summary重新衍生檔案內容與檔名布林值，注入僅回傳精簡欄位之評估核心時應設true以維持策略檔欄位口徑，重跑之結果未達入庫三門檻、或不優於同檔名之既有策略者不寫檔(見上)，預設false</p></td>
         </tr>
 
     
@@ -3566,7 +3566,7 @@ console.log(mShared.stopMode) //策略檔與未給provideData者相同
                 </td>
             
 
-            <td class="description last"><p>輸入基礎單位選項一般物件{rule,buffer,units}(rule為交易規則{stepSize,minQty,minNotional}，各為有效數字或數字字串且大於0，可另含查得時刻與來源等記錄欄；buffer為非負數，null或未給為0.1；units為正整數，null或未給為1；介面同w-trade-backtest之settings.unit)，給予時才動態載入w-trade-backtest(&gt;=1.1.40)之buildBaseUnitNotional(檔不存在或無預設匯出之函數時throw <code>opt.unit requires w-trade-backtest &gt;= 1.1.40 (src/buildBaseUnitNotional.mjs)…</code>；未給時不因本選項載入，僅於既有策略檔含settings.unit而須解讀時載入)，以之檢測選項並以價格1試算一次(步長格數超過安全整數或數量與名義超出雙精度範圍即throw；實際價位遠低於1且步長極小、或遠高於1而名義超出雙精度範圍者，於回測時才拋錯)，通過後複製，並以其回傳之轉型後選項(rule三欄、buffer、units皆為數值，未給之buffer與units已補預設，不寫入null)覆蓋副本之對應欄位(本套件不另自行轉換；交易規則之其他欄位原樣保留)，寫入策略之settings.unit(每個策略各一份)，無效時throw(訊息以<code>invalid opt.unit</code>起頭、不含輸入值)，null或未給為不使用基礎單位，預設null</p></td>
+            <td class="description last"><p>輸入基礎單位選項一般物件{rule,buffer,units}(rule為交易規則{stepSize,minQty,minNotional}，各為有效數字或數字字串且大於0，可另含查得時刻與來源等記錄欄；buffer為非負數，null或未給為0.1；units為正整數，null或未給為1；介面同w-trade-backtest之settings.unit)，給予時以w-trade-backtest之buildBaseUnitNotional檢測選項並以價格1試算一次(步長格數超過安全整數或數量與名義超出雙精度範圍即throw；實際價位遠低於1且步長極小、或遠高於1而名義超出雙精度範圍者，於回測時才拋錯)，通過後複製，並以其回傳之轉型後選項(rule三欄、buffer、units皆為數值，未給之buffer與units已補預設，不寫入null)覆蓋副本之對應欄位(本套件不另自行轉換；交易規則之其他欄位原樣保留)，寫入策略之settings.unit(每個策略各一份)，無效時throw(訊息以<code>invalid opt.unit</code>起頭、不含輸入值)，null或未給為不使用基礎單位，預設null</p></td>
         </tr>
 
     
@@ -3637,7 +3637,7 @@ console.log(mShared.stopMode) //策略檔與未給provideData者相同
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由fdParam內全部指標key分類後挑選keys，再率定各key之門檻與止盈止損，求解最佳策略</p>
-<p>先由fdParam列舉全部指標key，並依名稱分為3類: 開頭為'index_'者為keysIndex(指數類)、含'<em>vbs</em>'者為keysVolumn(成交量類)、其餘為keysNorm(一般類)
+<p>先由fdParam列舉全部指標key並依字碼單元(UTF-16)排序，再依名稱分為3類: 開頭為'index_'者為keysIndex(指數類)、含'<em>vbs</em>'者為keysVolumn(成交量類)、其餘為keysNorm(一般類)；各類內皆為排序後之順序，不隨檔案系統之列舉順序而異
 分類後各類可經opt內對應之過濾函數再行篩選，接著呼叫funPickKeys由3類挑出待率定之keys，最後交由estimKeys求解
 name、symbol、interval、fdOhlc、fdParam、timeStart、timeEnd、fdData無效(含NUL字元、或本身為指向資料夾之連結亦同)或mode非'long'或'short'或funPickKeys非函數時throw；opt.funFilterKeysNorm、opt.funFilterKeysIndex、opt.funFilterKeysVolumn給予而非函數時亦throw(先於列舉指標key)，undefined與null為未給
 fdData無法建立、讀不出既有策略檔或寫入策略檔失敗時reject(訊息與code同estimKeys)</p>
@@ -4388,7 +4388,7 @@ sid已含各cond之門檻，故同組keys之不同門檻組合對應不同sid，
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genSid.mjs.html">genSid.mjs</a>, <a href="genSid.mjs.html#line33">line 33</a>
+        <a href="genSid.mjs.html">genSid.mjs</a>, <a href="genSid.mjs.html#line34">line 34</a>
     </li></ul></dd>
     
 
@@ -5129,7 +5129,7 @@ tid僅由mode與keys決定，未含各key之門檻條件，故同組keys之各�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genTid.mjs.html">genTid.mjs</a>, <a href="genTid.mjs.html#line27">line 27</a>
+        <a href="genTid.mjs.html">genTid.mjs</a>, <a href="genTid.mjs.html#line28">line 28</a>
     </li></ul></dd>
     
 
@@ -5977,7 +5977,7 @@ fd本身為指向資料夾之連結(符號連結、junction、掛載點型)時th
 'filename'為舊式檔名反解: 以主檔名(剔除'.json')依cont.dlmPkgs切段，依序為tid、levelNumTrade與rEquivalentCumuProfitOrLossFinalNormYear，切不出tid者予以略過
 'content'為讀取檔內json之tid、tkid、levelNumTrade與summary等欄位(即estimKeys所寫出之策略內容)，非合法json或無tid欄位者予以略過，因需讀檔故較'filename'慢
 'auto'(預設)為逐檔判別: 檔名符合genStrategyFileName雜湊格式(<code>${mode}_${levelNumTrade}_${hash16}.json</code>)者走'content'，其餘走'filename'，故新舊格式混存時皆可列舉
-tid依cont.dlmSeps切段，首段為mode，其餘為各key所組成之ps
+tid依cont.dlmSeps切段，首段為mode，其餘為各key所組成之ps；切段皆以分隔字串原樣切開，不去各段之前後空白、不略過空段，故ps以分隔字串接回即為tid之key段
 tkid為<code>${tid}:${levelNumTrade}</code>，與estimKeys內用於判斷同組keys與同交易次數級距之組合方式一致</p>
 <p>Unit Test: <a href="https://github.com/yuda-lyu/w-trade-solve/blob/master/test/unit-readStrategies.test.mjs">Github</a></p></li></ul></dd>
     
@@ -5985,7 +5985,7 @@ tkid為<code>${tid}:${levelNumTrade}</code>，與estimKeys內用於判斷同組k
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="readStrategies.mjs.html">readStrategies.mjs</a>, <a href="readStrategies.mjs.html#line78">line 78</a>
+        <a href="readStrategies.mjs.html">readStrategies.mjs</a>, <a href="readStrategies.mjs.html#line77">line 77</a>
     </li></ul></dd>
     
 
@@ -6337,7 +6337,7 @@ console.log(readStrategies(fd))
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 08:06:06 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 10:21:31 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
