@@ -2,6 +2,7 @@ import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
 import { spawnSync } from 'child_process'
+import * as nodeModule from 'module'
 import { fileURLToPath, pathToFileURL } from 'url'
 import estimFinder from '../src/estimFinder.mjs'
 import estimComps from '../src/estimComps.mjs'
@@ -9,7 +10,6 @@ import estimKeys from '../src/estimKeys.mjs'
 import { randIntOf, randIntsNdpOf } from '../src/_random.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
-import { withFs, isUnder } from './tools/strategyFs.mjs'
 
 
 //規格來源: src/estimFinder.mjs、src/estimComps.mjs、src/estimPicks.mjs、src/_random.mjs(規則帳本WS-RD-01 ~ WS-RD-05)
@@ -472,27 +472,23 @@ describe('estimFinder、estimComps之opt.random', function() {
             assert.notDeepStrictEqual(c, a)
         })
 
-        it('WS-RD-05 同一序列挑出之key與評估序列不受指標資料夾之列舉順序影響(estimComps、estimFinder)', async function() {
-            let fns = {
-                comps: (o) => comps('2,1,1', path.resolve(fdTmp, 'ord', 'data-strategy'), { ...quickOml, ...o }),
-                finder: (o) => finder(path.resolve(fdTmp, 'ord', 'data-strategy'), { ...quickOml, ...o }),
+        it('WS-RD-05 同一序列挑出之key與評估序列不受指標key清單之順序影響(estimComps、estimFinder; 子行程以模組解析鉤子把提供者之getKeysParam換成刻意不排序者)', function() {
+            this.timeout(120000)
+            if (typeof nodeModule.register !== 'function') {
+                console.log('略過: module.register需Node >= 20.6(或18.19)')
+                this.skip()
             }
-            let orders = [(r) => r, (r) => [...r].reverse(), (r) => [...r.slice(3), ...r.slice(0, 3)]]
-            for (let [tag, fn] of Object.entries(fns)) {
-                let got = []
-                for (let order of orders) {
-                    let { calls, core } = recCore()
-                    await withFs({
-                        readdirSync: (orig) => function (p, ...args) {
-                            let r = orig.call(this, p, ...args)
-                            return isUnder(p, d.fdParam) ? order(r) : r
-                        },
-                    }, () => fn({ funRunStrategyCustom: core, random: mulberry32(21) }))
-                    got.push(JSON.stringify(calls))
+            let r = spawnSync(process.execPath, [fileURLToPath(new URL('./tools/keyOrderRun.mjs', import.meta.url)), path.resolve(fdTmp, 'order-run'), 'solve'], { encoding: 'utf8', windowsHide: true, timeout: 100000 })
+            assert.strictEqual(r.status, 0, `子行程失敗: ${String(r.stderr).slice(0, 800)}`)
+            let o = JSON.parse(String(r.stdout).trim().split('\n').pop())
+            assert.deepStrictEqual(Object.keys(o), ['comps', 'finder'])
+            for (let [fn, runs] of Object.entries(o)) {
+                assert.deepStrictEqual(Object.keys(runs), ['sorted', 'reverse', 'rotate'])
+                assert.ok(runs.sorted.calls.length > 2, `${fn} 須有評估(鑑別前提)`)
+                for (let [tag, { given, calls }] of Object.entries(runs)) {
+                    assert.strictEqual(JSON.stringify(given) === JSON.stringify([...given].sort()), tag === 'sorted', `${fn} ${tag} 前提: 除對照外皆未排序`)
+                    assert.deepStrictEqual(calls, runs.sorted.calls, `${fn} ${tag}`)
                 }
-                assert.ok(got[0].length > 2, `${tag} 須有評估(鑑別前提)`)
-                assert.strictEqual(got[1], got[0], `${tag} 反序`)
-                assert.strictEqual(got[2], got[0], `${tag} 輪轉`)
             }
         })
 

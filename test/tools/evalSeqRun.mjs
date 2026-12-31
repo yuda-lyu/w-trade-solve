@@ -177,7 +177,7 @@ let core6 = async ({ strategy }) => {
 out.s6 = await run('s6', [[0, 0.03, 10.1], [-0, 0.03, 10.1], [0, 0.03, 10.1]], { funRunStrategyCustom: core6 })
 out.s6.negs = negs
 
-//S7 存檔前重跑之等效年化與核心相同而勝率不同(適應值不同): 序列A,A; 首次回傳重跑之適應值, 重複者回傳核心之適應值
+//S7 存檔前重跑之等效年化與核心相同而勝率不同(適應值不同): 序列A,A; 首次與重複者皆回傳核心之適應值, 重跑之適應值只寫入檔內
 out.s7 = await pair('s7', [A, A], {
     useRunStrategyBeforeSave: true,
     funRunStrategyCustom: coreOf({ '0.1': sm('20.00%', '60.00%') }),
@@ -212,7 +212,7 @@ out.s8e = await run('s8e', [A, B], {
     funRunStrategyCustomBeforeSave: coreOf({ '0.1': sm('33.00%', '60.00%', 10), '0.2': sm('20.00%') }, 'save'),
 }, { seed: seedSpan })
 
-//S8h 本次已寫過(A 20%)而其後寫入帶toJSON之摘要(B記憶體內50%、寫出10%): 下界須改為寫出之10%(不沿用20%亦不取50%), C(15%)讀檔得10%而覆寫: 序列A,B,C
+//S8h 本次已寫過(A 20%)而其後之摘要帶toJSON(B記憶體內50%、寫出10%): 以寫出之10%比較而不寫, C(15%)亦不較20%佳而不寫: 序列A,B,C
 let smB = () => {
     let s = sm('50.00%')
     s.toJSON = () => sm('10.00%')
@@ -220,7 +220,7 @@ let smB = () => {
 }
 out.s8h = await run('s8h', [A, B, C], { funRunStrategyCustom: coreOf({ '0.1': sm('20.00%'), '0.2': smB, '0.3': sm('15.00%') }) })
 
-//S8f 寫出之summary不含該欄(類別實例, 欄位為原型之存取器: 序列化不含之): 序列A,B(同一檔), B須讀檔而拒寫(E_PARSE)
+//S8f 寫出之summary不含各欄(類別實例, 欄位為原型之存取器: 序列化不含之): 交易次數解讀為0而未達門檻(1), 皆不寫: 序列A,B
 class SmProto {
     constructor(v) {
         this.v_ = v
@@ -244,7 +244,7 @@ class SmProto {
 }
 out.s8f = await run('s8f', [A, B], { funRunStrategyCustom: coreOf({ '0.1': () => new SmProto('50.00%'), '0.2': () => new SmProto('20.00%') }) })
 
-//S8g 同S8f而該欄為摘要自有但不可列舉之屬性(序列化亦不含之)
+//S8g 寫出之summary只缺等效年化欄(摘要自有但不可列舉之屬性, 序列化不含之; 解讀為0, 門檻不設限故入庫): 序列A,B(同一檔), B須讀檔而拒寫(E_PARSE)
 let smHidden = (v) => () => {
     let s = sm('0%')
     delete s.rEquivalentCumuProfitOrLossFinalNormYear
@@ -252,21 +252,24 @@ let smHidden = (v) => () => {
 }
 out.s8g = await run('s8g', [A, B], { funRunStrategyCustom: coreOf({ '0.1': smHidden('50.00%'), '0.2': smHidden('20.00%') }) })
 
-//S8i 本次已記(A 20%)而其後寫出之summary不含該欄(B記憶體內30%): 先前記之值須刪除, C(15%)須讀檔而拒寫(E_PARSE): 序列A,B,C
-out.s8i = await run('s8i', [A, B, C], { funRunStrategyCustom: coreOf({ '0.1': sm('20.00%'), '0.2': smHidden('30.00%'), '0.3': sm('15.00%') }) })
+//S8i 本次已記(A -5%)而其後寫出之summary不含該欄(B記憶體內30%, 寫出者解讀為0, 較-5%佳而覆寫): 先前記之值須刪除, C(-6%, 低於先前記之-5%)須讀檔而拒寫(E_PARSE): 序列A,B,C
+out.s8i = await run('s8i', [A, B, C], { funRunStrategyCustom: coreOf({ '0.1': sm('-5.00%'), '0.2': smHidden('30.00%'), '0.3': sm('-6.00%') }) })
 
-//S8j 該欄為自有可列舉之存取器且逐次讀取交替回'10.00%'、'50.00%'(寫出之值10%, 寫出後再讀得50%): 下界須取自寫出之內容, B(20%)覆寫: 序列A,B
-let smAlt = () => {
+//S8j 該欄為自有可列舉之存取器, 逐次讀取交替回'10.00%'與'50.00%'(兩案之起始值相反, 故寫出之值必為一案10%、一案50%): 其後之比較須依寫出之值, B(20%)只覆寫寫出10%者: 序列A,B
+let smAlt = (vs) => () => {
     let n = 0
     return Object.defineProperty(sm('0%'), 'rEquivalentCumuProfitOrLossFinalNormYear', {
         enumerable: true,
         get() {
             n++
-            return n % 2 === 1 ? '10.00%' : '50.00%'
+            return vs[(n - 1) % 2]
         },
     })
 }
-out.s8j = await run('s8j', [A, B], { funRunStrategyCustom: coreOf({ '0.1': smAlt, '0.2': sm('20.00%') }) })
+out.s8j = []
+for (let [i, vs] of [['10.00%', '50.00%'], ['50.00%', '10.00%']].entries()) {
+    out.s8j.push(await run(`s8j-${i}`, [A, B], { funRunStrategyCustom: coreOf({ '0.1': smAlt(vs), '0.2': sm('20.00%') }) }))
+}
 
 //S9 鍵之串接為單射: [0.1,0.21,10.1]與[0.1,0.2,110.1]之各元素字串直接相連皆為'0.10.2110.1', 須為不同之組(勝率皆未達thRWin 0.5, 適應值不同)
 let P = [0.1, 0.21, 10.1]
@@ -357,6 +360,58 @@ rr.spanFail = await rerunSpan('spanFail', sm('14.00%'))
 rr.spanPass = await rerunSpan('spanPass', sm('16.00%'))
 
 out.rr = rr
+
+//SO(WS-FW-11) 判斷與寫入之摘要同源: 摘要帶toJSON(記憶體內為mem、寫出為js), 各案皆跑'rerun'(評估核心30%, 存檔前重跑回傳該摘要)與'direct'(無重跑, 評估核心回傳該摘要)兩路徑, 序列A,A(開日誌)
+//  old為既有策略檔之等效年化(null為無既有檔), 門檻為交易次數5、勝率0.5、等效年化0.15(情境可另給)
+let smOut = (mem, js) => () => ({ ...mem, toJSON: () => js })
+let same = async (tag, old, summary, extra = {}) => {
+    let r = {}
+    for (let path_ of ['rerun', 'direct']) {
+        let base = { ...ths, useShowLog: true, ...extra }
+        let opt = path_ === 'rerun' ? { ...base, useRunStrategyBeforeSave: true, funRunStrategyCustom: coreOf({ '0.1': sm('30.00%') }), funRunStrategyCustomBeforeSave: coreOf({ '0.1': summary }, 'save') } : { ...base, funRunStrategyCustom: coreOf({ '0.1': summary }) }
+        let c = await run(`so-${tag}-${path_}`, [A, A], opt, old === null ? {} : { seed: seedOf(sm(old)) })
+        r[path_] = {
+            r: c.r,
+            code: c.code,
+            outs: c.outs,
+            save: c.save,
+            write: c.write,
+            logs: c.logs.map((l) => JSON.parse(l)).filter((a) => String(a[0]).startsWith('覆寫較差策略')).map((a) => a[1]),
+            files: Object.entries(c.files).map(([fn, o]) => ({ fn, numTrade: o.numTrade, levelNumTrade: o.levelNumTrade, tkid: o.tkid, fitness: o.fitness, summary: o.summary })),
+        }
+    }
+    return r
+}
+let so = {}
+so.same = await same('same', '25.00%', smOut(sm('28.00%'), sm('28.00%'))) //對照: 兩者相同
+so.cmpLow = await same('cmpLow', '25.003%', smOut(sm('25.004%'), sm('25.00%'))) //記憶體內較既有佳, 寫出者較差
+so.cmpHigh = await same('cmpHigh', '28.00%', smOut(sm('26.00%'), sm('40.00%'))) //記憶體內較既有差, 寫出者較佳
+so.thEq = await same('thEq', null, smOut(sm('25.004%'), sm('25.00%')), { thREquivalentCumuProfitOrLossFinalNormYear: 0.25002 }) //寫出者未達等效年化門檻
+so.thWin = await same('thWin', null, smOut(sm('28.00%', '60.00%'), sm('28.00%', '40.00%'))) //寫出者未達勝率門檻
+so.thNum = await same('thNum', null, smOut(sm('28.00%'), sm('28.00%', '60.00%', 4))) //寫出者未達交易次數門檻
+so.derive = await same('derive', null, smOut(sm('28.00%'), { ...sm('27.00%', '55.00%', 10), uEquityFinal: 900 })) //檔名、交易次數、級距、tkid與適應值
+so.bigint = await same('bigint', '25.00%', { ...sm('20.00%'), x: 1n }) //無法序列化且記憶體內較既有差
+so.jsonNull = await same('jsonNull', null, smOut(sm('28.00%'), null)) //寫出者為null
+so.jsonText = await same('jsonText', null, smOut(sm('28.00%'), 'PROBE')) //寫出者為字串
+
+//重跑之摘要各欄只讀取一次(序列化時): 該欄逐次回不同值, 首次25%(不優於既有28%而不寫)或首次40%(覆寫)
+let nGet = 0
+let smSeq = (vs) => () => {
+    nGet = 0
+    return Object.defineProperty(sm('0%'), 'rEquivalentCumuProfitOrLossFinalNormYear', {
+        enumerable: true,
+        get() {
+            nGet++
+            return vs[Math.min(nGet, vs.length) - 1]
+        },
+    })
+}
+so.once = []
+for (let [i, vs] of [['25.00%', '40.00%'], ['40.00%', '25.00%']].entries()) {
+    let c = await run(`so-once-${i}`, [A], { ...ths, useShowLog: true, useRunStrategyBeforeSave: true, funRunStrategyCustom: coreOf({ '0.1': sm('30.00%') }), funRunStrategyCustomBeforeSave: coreOf({ '0.1': smSeq(vs) }, 'save') }, { seed: seedOf(sm('28.00%')) })
+    so.once.push({ nGet, write: c.write, eq: Object.values(c.files).map((o) => o.summary.rEquivalentCumuProfitOrLossFinalNormYear) })
+}
+out.so = so
 
 //S11 opt之各鍵於一次呼叫內只讀取一次, 傳給最佳化函數者之鍵(含Symbol鍵; 順序)與{ ...opt }相同、值為讀得之值:
 //  各鍵為存取器(第1次回傳該值, 其後回傳記號字串), uIni置於原型(estimKeys照常讀取繼承之鍵, 傳給最佳化函數者不含之), hidden為不可列舉之鍵(不讀取、不傳)

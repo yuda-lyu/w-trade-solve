@@ -115,6 +115,42 @@ describe('拒絕訊息之固定文字與寫入前之重做比較', function() {
             assert.equal(fs.existsSync(fdData), false)
         })
 
+        it('分隔字串於剔除與縮寫之後才出現(切段數不符, 或切段數相符而切錯位置)者同樣拒絕, 不建fdData(WS-KN-03)', async function() {
+            let fdData = path.resolve(fdTmp, 'sep-abbr')
+            let core = capped(async () => smOf('20.00%'))
+            let bads = [
+                ['a btc_║ b'], //剔除`${name}_`後為'a ║ b'
+                ['a 4hr_║ b'], //剔除`${interval}_`後同上
+                ['a ║btc_ b'],
+                ['a btc_4hr_║4hr_ b'],
+                [K1, 'a btc_║ b'],
+                ['a btc_║ b', K1],
+                ['a btc_║ b', 'c btc_║ d'],
+                ['a ║btc_', K1], //剔除後為'a ║', 與其後之分隔字串相連: 切成3段而第2段為'a'、第3段為'║ …', 段數相符而切錯位置
+            ]
+            for (let ks of bads) {
+                let tag = JSON.stringify(ks)
+                assert.ok(ks.every((k) => `${k}${cont.dlmSeps}`.indexOf(cont.dlmSeps) === k.length), `${tag} 前提: 各key本身不含分隔字串`)
+                await assert.rejects(solve(fdData, { funRunStrategyCustom: core }, ks), { message: `invalid keys: must not contain the separator ' ║ '` }, tag)
+            }
+            assert.equal(fs.existsSync(fdData), false)
+        })
+
+        it('對照: 剔除與縮寫後可由tid還原者照常求解, readStrategies之ps為各key之縮寫(WS-KN-03)', async function() {
+            for (let [i, [ks, ps]] of [
+                [[K1, 'btc_price_ohlc_Close_param_4hr_rsi'], ['ma_1day', 'p_ohlc_c_param_rsi']],
+                [['btc_║ c', 'd btc_'], ['║ c', 'd ']],
+                [['a ║btc_'], ['a ║']], //末段之後無分隔字串, 可還原
+                [['btc_', K1], ['', 'ma_1day']],
+            ].entries()) {
+                let fdData = path.resolve(fdTmp, `sep-ok-${i}`)
+                await solve(fdData, { funRunStrategyCustom: async () => smOf('20.00%') }, ks)
+                let ss = readStrategies(fdData)
+                assert.equal(ss.length, 1, JSON.stringify(ks))
+                assert.deepEqual(ss[0].ps, ps)
+            }
+        })
+
         it('對照: 只含分隔字元而不成分隔字串之key照常求解, 且可由readStrategies還原(WS-KN-03)', async function() {
             let fdData = path.resolve(fdTmp, 'sep-near')
             let ks = ['a║b', '║ c', ' d ']

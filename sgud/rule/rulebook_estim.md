@@ -60,10 +60,11 @@
   - 為何:`tid` 為 `keys` 縮寫而得,縮寫後相同而 `keys` 不同者之 `tkid`、檔名、`name`、`interval` 皆同,只比該三者看不出,兩組不同之 `keys` 會以等效年化互相覆寫而不報錯.
   - 盤點:`git grep -n "keysOld\|checkSavable(" src/estimKeys.mjs`.站點全集:定義 1 處、呼叫 2 處(皆已套).
   - 測試:`unit-estimKeysGuard`〈WS-KN-02〉(鑑別前提:K1 `btc_4hr_ma_1day` 與 K2 `ma_1day` 之 `tid`、`tkid`、檔名、`name`、`interval` 皆同而 `keys` 不同;無此規則時較佳者覆寫).
-- **WS-KN-03 key 不得含 `tid` 之分隔字串**(2026-12-29):`tid` 以 `cont.dlmSeps`(` ║ `)串接方向與各 key,含之者讀回時被切成數段而無法還原.`estimKeys` 於入口(`keys` 為非空陣列之檢測之後,先於 `fdData` 與選項之檢測、載入數據)檢查各字串元素:分隔字串於「key 接上分隔字串」中之首次出現須恰在 key 之末端(故 key 本身含之者、與以 ` ║` 結尾而與其後之分隔字串相連者皆拒),否則 throw `invalid keys: must not contain the separator ' ║ '`(固定訊息,V19／V20).只含 `║` 而前後無空白者、含前後空白者照常(由 WS-RS-05 原樣還原).非字串之元素不在此檢查之列(同既有).
-  - 與縮寫之關係:`tid` 內之 key 為縮寫後者(剔除 `${name}_`、`${interval}_`);縮寫只刪除或縮短以 `_` 結尾之片段,該等片段不含空白,刪除後新形成 ` ║ ` 者(例 ` btc_║ `)不在檢查之列,實務上不會出現.
-  - 盤點:`git grep -n "dlmSeps\|dlmPkgs" -- src`:定義各 1 處;串接 `genTid`、`genSid` 各 1 處;切開 `readStrategies` 3 處(WS-RS-05);本檢測 1 處(2 行).
-  - 測試:`unit-rejectMessage`〈WS-KN-03〉2 案.
+- **WS-KN-03 key 不得含 `tid` 之分隔字串**(2026-12-29):`tid` 以 `cont.dlmSeps`(` ║ `)串接方向與各 key,含之者讀回時被切成數段而無法還原.`estimKeys` 於入口(`keys` 為非空陣列之檢測之後,先於 `fdData` 與選項之檢測、載入數據)檢查各字串元素:分隔字串於「key 接上分隔字串」中之首次出現須恰在 key 之末端(故 key 本身含之者、與以 ` ║` 結尾而與其後之分隔字串相連者皆拒),否則 throw `invalid keys: must not contain the separator ' ║ '`(固定訊息,V19／V20).只含 `║` 而前後無空白者、含前後空白者照常(由 WS-RS-05 原樣還原).非字串之元素不在此首次出現之檢查之列(同既有).含剔除與縮寫後才出現者:另以實際產生之 `tid`(`genTid`)判定,依分隔字串切開後須恰為 `[mode, 各 key 各自剔除與縮寫者]`,否則 throw 同一訊息.
+  - 為何比各段而不只比段數:`name` 為 `btc` 時,`['a ║btc_', K]` 剔除後切得之段數恰與 key 數相符,而切在錯誤之位置(第 2 段為 `a`、第 3 段以 `║ ` 起頭),只比段數者放行而讀回之 `ps` 錯誤.單獨或位於末段之 `'a ║btc_'` 可還原,照常接受.
+  - 不含 `║` 之 key 不受影響,惟 `name` 或 `interval` 以空白開頭者除外:剔除之樣式(如 ` btc_`)可吃掉分隔字串尾端之空白而使 `tid` 無法還原,同樣拒絕.
+  - 盤點:`git grep -n "dlmSeps\|dlmPkgs" -- src`:定義各 1 處;串接 `genTid`、`genSid` 各 1 處;切開 `readStrategies` 3 處(WS-RS-05);本檢測 2 處(各 key 本身、實際之 `tid`;各 2 行).
+  - 測試:`unit-rejectMessage`〈WS-KN-03〉4 案(key 本身含之;剔除與縮寫後才出現者〔段數不符 7 種、段數相符而切錯 1 種〕;二者之對照).
 
 ## 5. 每根 K 線之秒數與時間口徑(`opt.intervalSec`、`opt.timeBasis`)
 
@@ -99,8 +100,22 @@
 
 > 動機:這些選項決定求解所用之資料與欄位.給錯而靜默改用隨機值或預設時,呼叫端得到之策略看似正常,實際不是其所要之方向或期間(跨套件規格〈輸入參數之檢測機制〉§11:決定資料口徑者,給了而無效即拒).
 
-- **WS-RG-01 `estimFinder` 之 `opt.mode`、`opt.timeStart`、`opt.timeEnd`、`opt.comps`**:只有 `undefined` 與 `null` 為未給(取隨機值或預設);給了者(含空字串)原樣交由 `estimComps` 檢測,無效即以其固定訊息 throw,先於建立 `fdData` 與載入數據.
+- **WS-RG-01 `estimFinder` 之 `opt.mode`、`opt.timeStart`、`opt.timeEnd`、`opt.comps`**:只有 `undefined` 與 `null` 為未給(取隨機值或預設);給了者(含空字串)原樣交由 `estimComps` 檢測,無效即以其固定訊息 throw,先於建立 `fdData` 與載入數據.非空字串而格式不合之起訖時間由 `estimKeys` 檢測(WS-OP-02),亦先於建立 `fdData`.
 - **WS-RG-02 `comps` 之三段**:以逗號切開後須**恰為三段**(空段亦計,不略過;不經會剔除空段之 wsemi `sep`),各段須為 0 以上之安全整數(wsemi `iseint(v, { min: 0 })`,前後空白由它與 `Number` 不計),檢測過之值即所用之值;不合者 throw `invalid comps: must be a string 'a,b,c' of three counts`.個數超過該類之 key 數時取該類全部(18 種預設組成亦可能超過,故不拒絕):`estimComps` 先取 `min(個數, 該類 key 數)` 才交給取樣函數,因 wsemi `randomIntsNdpRange` 之個數另有上限(4294967295,超過者視為未給而只取 1 個).
 - **WS-RG-03 `estimPicks` 之 `opt.funFilterKeysNorm`、`opt.funFilterKeysIndex`、`opt.funFilterKeysVolumn`**:給了而非函數即 throw `invalid opt.<鍵>: must be a function`,先於列舉指標 key;`undefined` 與 `null` 為不過濾.
 - 盤點:`git grep -n -E "isGiven\(|readFilter\(|iseint\(" -- src`:`estimFinder` 之 `isGiven` 為宣告以外之 4 處,`estimPicks` 之 `readFilter` 為 3 處,`estimComps` 之 `iseint` 為 1 處;另以 `git grep -n -E "isestr\(use" -- src` 確認為 0 筆(以型別不符當成未給之寫法).
 - 測試:`unit-estimFinder`〈範圍選項給了而無效即拒絕…〉(5 案)、`unit-estimComps`(2 案)、`unit-estimPicks`(1 案).
+
+## 15. 自訂函數、起訖時間之格式與文件所舉之鍵
+
+> 上游規格:`dspec` 〈輸入參數之檢測機制〉V11(只讀一次)、V17(檢測先於副作用)、V19、V20,§11(決定資料口徑者給了而無效即拒).
+
+- **WS-OP-01 自訂評估核心與存檔前重跑函數**(2026-12-31):`opt.funRunStrategyCustom`、`opt.funRunStrategyCustomBeforeSave` 以 `undefined`、`null` 為未給(採官方 `runStrategy`);給了而非函數即 throw `invalid opt.<名稱>: must be a function`(不帶值),先於建立 `fdData` 與載入數據.後者不論 `opt.useRunStrategyBeforeSave` 為何皆檢測.檢測與使用取同一次讀得之值(`readFun` 經 WS-PF-07 之讀取器).
+  - 為何拒絕而非改用官方回測:評估核心決定求解之結果,給錯而靜默改用時,策略檔看似正常而非呼叫端所要之核心所得.
+  - 盤點(收函數之選項與參數):`git grep -n "isfun(\|readFun(" -- src`.站點全集:`estimKeys` 之二鍵(本條)、`opt.provideData.buildGetTimeSeriesByTimeRange` 與其回傳(WS-PF-06)、`estimPicks` 之 `funPickKeys` 與三個過濾函數(WS-RG-03)、`opt.random`(WS-RD-01),皆已檢測.原樣交給最佳化函數之 `funGetBetter`、`funGenerationBefore`、`funGenerationAfter`、`funEndLoop` 由 `w-optimization` 檢測並拒絕(於建立 `fdData` 之後),本套件不使用其值,不另檢.未檢測者:位置參數 `ott`(給了而非函數時於回測或寫檔時拋 `TypeError`;未改).
+  - 測試:`unit-estimKeysGuard`〈WS-OP-01〉.
+- **WS-OP-02 起訖時間之格式**(2026-12-31):自建序列提供者時(未給 `opt.provideData`),`timeStart`、`timeEnd` 於建立 `fdData` 與載入數據之前以 wsemi `istime` 檢測,不合者 throw `invalid timeStart: must be a time string YYYY-MM-DDTHH:mm:ss`(`timeEnd` 同式),先報 `timeStart`.判準與訊息同 `w-data-tdprovide`(其以同一 `istime` 判定,無匯出之判定函數);其升版時以測試核對兩者對同一批輸入之收拒與訊息仍相同.給 `opt.provideData` 者不檢,原樣交給該提供者(WS-PF-06).
+  - 盤點:`git grep -n "istime(" -- src` 為 1 筆;四個進入點皆經 `estimKeys`.
+  - 測試:`unit-estimKeysGuard`〈WS-OP-02〉(與 `w-data-tdprovide` 逐一比對收拒與訊息;給 `opt.provideData` 者不檢;三個上層進入點).
+- **WS-OP-03 文件所舉之專屬超參數須為演算法所宣告者**(2026-12-31):`estimKeys` 之 JSDoc 所舉各演算法之鍵,須為 `w-optimization` 對應函數所宣告之選項鍵;隨代數變化之參數為 `…Start`、`…End`、`…Dynamic` 三鍵,不可寫成每代現值之名稱(如 `deF`、`hsHMCR`,只出現於 `funGenerationBefore` 所收之 `params`):未宣告之鍵被忽略而沒有訊息.
+  - 測試:`unit-estimKeysGuard`〈WS-OP-03〉(自 JSDoc 該列取出所舉之鍵,逐一給不同值,驗 `funGenerationBefore` 所收之現值隨之改變).

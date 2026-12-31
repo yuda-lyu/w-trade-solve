@@ -9,7 +9,9 @@ import ott from 'w-trade-backtest/src/ott.mjs'
 import estimKeys from '../src/estimKeys.mjs'
 import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
+import calcFitness from '../src/calcFitness.mjs'
 import calcLevelNumTrade from '../src/calcLevelNumTrade.mjs'
+import genStrategyFileName from '../src/genStrategyFileName.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
 import { withFs, isUnder } from './tools/strategyFs.mjs'
 
@@ -20,6 +22,7 @@ import { withFs, isUnder } from './tools/strategyFs.mjs'
 //  WS-PF-04: solve.timeSolved於要寫檔時才以ott()取得; WS-PF-05: useShowLog之日誌摘要只在其為true時組成
 //  WS-PF-06: opt.provideData(預建之序列提供者)之使用與檢測
 //sgud/rule/rulebook_file.md 之 WS-FW-10: 有存檔前重跑者, 是否寫入以重跑之摘要判(三門檻與優劣比較), 重跑之前之預查用評估核心之成績
+//  WS-FW-11: 寫入策略檔之摘要與判斷是否寫入所用者同源: 摘要先序列化一次, 其後之衍生欄位、檔名、三門檻、優劣比較與本次已知之值皆取讀回之內容
 
 
 let fdTmp = buildFdTmp('estimKeysPerf')
@@ -341,40 +344,117 @@ describe('estimKeys 求解之效能(WS-PF)', function() {
             assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['20.00%'])
         })
 
-        it('WS-PF-03 本次已記之檔其後寫出之值不同(摘要帶toJSON): 下界改為寫出之值, 其後依之讀檔覆寫', function() {
-            //A 20%寫入; B記憶體內50%而寫出10%; C 15%: 讀得10%而覆寫(沿用A之20%為下界則誤判不覆寫)
+        it('WS-FW-11 本次已寫之檔其後之摘要帶toJSON而寫出之值較差(記憶體內較佳)者不覆寫', function() {
+            //A 20%寫入; B記憶體內50%而寫出10%: 不覆寫; C 15%: 亦不較20%佳
             let r = o.s8h
             assert.strictEqual(r.r, 'resolved')
-            assert.strictEqual(r.write, 3)
-            assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['15.00%'])
-        })
-
-        it('WS-PF-03 本次已記之檔其後寫出之值不可解讀者刪除先前之記錄: 其後照常讀檔而拒寫(E_PARSE)', function() {
-            //A 20%寫入; B記憶體內30%而寫出之summary無該欄; C 15%: 讀檔而拒寫(沿用A之20%為下界則誤判不覆寫而照常resolve)
-            let r = o.s8i
-            assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files')
-            assert.strictEqual(r.code, 'E_PARSE')
-            assert.deepStrictEqual(r.written, ['20.00%', null], '鑑別前提: A寫出20%、B寫出之summary無該欄')
-        })
-
-        it('WS-PF-03 下界取自實際寫出之內容: 該欄為逐次讀取回不同值之存取器, 其後同檔名之較佳者照常覆寫', function() {
-            //A寫出10%(寫出後再讀得50%); B 20%: 較寫出之10%佳, 讀檔覆寫為20%
-            let r = o.s8j
-            assert.strictEqual(r.r, 'resolved')
-            assert.deepStrictEqual(r.written, ['10.00%', '20.00%'], 'A寫出10%、B覆寫為20%')
+            assert.deepStrictEqual(r.written, ['20.00%'])
             assert.deepStrictEqual(Object.values(r.files).map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['20.00%'])
         })
 
-        it('WS-PF-03 寫出之summary不含該欄者(欄位為原型之存取器, 或自有但不可列舉)不作下界: 其後照常讀檔而拒寫(E_PARSE)', function() {
-            //A記憶體內50%而寫出之summary無該欄; B 20%: 讀檔得無該欄而拒寫
-            for (let tag of ['s8f', 's8g']) {
-                let r = o[tag]
-                assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files', tag)
-                assert.strictEqual(r.code, 'E_PARSE', tag)
-                assert.strictEqual(r.write, 1, tag)
-                assert.strictEqual(r.read, 2, `${tag} B須讀檔`)
-                assert.deepStrictEqual(Object.values(r.files).map((c) => 'rEquivalentCumuProfitOrLossFinalNormYear' in c.summary), [false], `${tag} 鑑別前提: 寫出之summary無該欄`)
+        it('WS-PF-03 本次已記之檔其後寫出之值不可解讀者刪除先前之記錄: 其後照常讀檔而拒寫(E_PARSE)', function() {
+            //A -5%寫入; B寫出之summary無該欄(解讀為0, 較-5%佳而覆寫); C -6%: 讀檔而拒寫(沿用A之-5%或記0為下界則誤判不覆寫而照常resolve)
+            let r = o.s8i
+            assert.deepStrictEqual(r.written, ['-5.00%', null], '鑑別前提: A寫出-5%、B寫出之summary無該欄')
+            assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files')
+            assert.strictEqual(r.code, 'E_PARSE')
+        })
+
+        it('WS-PF-03 下界取寫出之值: 該欄為逐次讀取回不同值之存取器, 其後同檔名者依寫出之值比較', function() {
+            //A寫出10%(他次讀取為50%)與寫出50%(他次讀取為10%)各一案; B 20%: 只覆寫寫出10%者
+            assert.deepStrictEqual(o.s8j.map((r) => r.r), ['resolved', 'resolved'])
+            assert.deepStrictEqual(o.s8j.map((r) => r.written[0]).sort(), ['10.00%', '50.00%'], '鑑別前提: 兩案寫出之值相異')
+            for (let r of o.s8j) {
+                let first = r.written[0]
+                assert.deepStrictEqual(r.written, first === '10.00%' ? ['10.00%', '20.00%'] : ['50.00%'], `A寫出${first}`)
             }
+        })
+
+        it('WS-PF-03 寫出之summary不含該欄者(自有但不可列舉)不作下界: 其後照常讀檔而拒寫(E_PARSE)', function() {
+            //A記憶體內50%而寫出之summary無該欄; B 20%: 讀檔得無該欄而拒寫
+            let r = o.s8g
+            assert.strictEqual(r.r, 'invalid fdData: must allow reading existing strategy files')
+            assert.strictEqual(r.code, 'E_PARSE')
+            assert.strictEqual(r.write, 1)
+            assert.strictEqual(r.read, 2, 'B須讀檔')
+            assert.deepStrictEqual(Object.values(r.files).map((c) => 'rEquivalentCumuProfitOrLossFinalNormYear' in c.summary), [false], '鑑別前提: 寫出之summary無該欄')
+        })
+
+        it('WS-FW-11 摘要之各欄皆為原型之存取器(寫出者無交易次數): 依寫出者判為未達交易次數門檻, 不寫', function() {
+            let r = o.s8f
+            assert.deepStrictEqual([r.r, r.core, r.write, r.files], ['resolved', 2, 0, {}])
+        })
+
+        //soBoth, WS-FW-11之同一情境於兩路徑(rerun: 存檔前重跑回傳該摘要; direct: 無重跑而評估核心回傳該摘要)各斷言一次
+        let soBoth = (tag, fn) => {
+            for (let p of ['rerun', 'direct']) {
+                fn(o.so[tag][p], `${tag} ${p}`)
+            }
+        }
+        let eqs = (r) => r.files.map((c) => c.summary.rEquivalentCumuProfitOrLossFinalNormYear)
+
+        it('WS-FW-11 對照: 摘要之記憶體內容與寫出者相同時照常覆寫較差者', function() {
+            soBoth('same', (r, tag) => {
+                assert.deepStrictEqual([r.r, r.write, eqs(r), r.logs], ['resolved', 1, ['28.00%'], ['0.28 > 0.25']], tag)
+            })
+        })
+
+        it('WS-FW-11 與既有策略之比較取寫出之值: 記憶體內較佳而寫出者較差者不覆寫, 記憶體內較差而寫出者較佳者覆寫(日誌之值亦為寫出者)', function() {
+            //既有25.003%, 記憶體內25.004%、寫出25.00%
+            soBoth('cmpLow', (r, tag) => {
+                assert.deepStrictEqual([r.r, r.write, eqs(r), r.logs], ['resolved', 0, ['25.003%'], []], tag)
+            })
+            //既有28%, 記憶體內26%、寫出40%
+            soBoth('cmpHigh', (r, tag) => {
+                assert.deepStrictEqual([r.r, r.write, eqs(r), r.logs], ['resolved', 1, ['40.00%'], ['0.4 > 0.28']], tag)
+            })
+        })
+
+        it('WS-FW-11 入庫三門檻取寫出之值: 記憶體內皆達而寫出者之等效年化、勝率、交易次數任一未達者不寫', function() {
+            for (let k of ['thEq', 'thWin', 'thNum']) {
+                soBoth(k, (r, tag) => {
+                    assert.deepStrictEqual([r.r, r.write, r.files], ['resolved', 0, []], tag)
+                })
+            }
+        })
+
+        it('WS-FW-11 檔名、交易次數、級距、tkid與適應值皆由寫出之摘要而來; 回傳給最佳化函數者仍為評估核心之適應值', function() {
+            //記憶體內: 交易30次、28%、勝率60%、期末權益1200; 寫出: 交易10次(級距11)、27%、勝率55%、期末權益900(低於本金)
+            let wrote = { numTrade: 10, rWin: '55.00%', uEquityFinal: 900, rEquivalentCumuProfitOrLossFinalNormYear: '27.00%' }
+            let lv = calcLevelNumTrade(10)
+            soBoth('derive', (r, tag) => {
+                assert.strictEqual(r.files.length, 1, tag)
+                let f = r.files[0]
+                assert.deepStrictEqual(f.summary, wrote, tag)
+                assert.strictEqual(f.fn, genStrategyFileName('btc', '4hr', 'long', ['btc_4hr_ma_1day'], {}, wrote), tag)
+                assert.deepStrictEqual([f.numTrade, f.levelNumTrade], [10, lv], tag)
+                assert.ok(f.tkid.endsWith(`:${lv}`), tag)
+                assert.strictEqual(f.fitness, calcFitness({ uIni: 1000 }, wrote), tag)
+            })
+            let mem = (rEq) => calcFitness({ uIni: 1000 }, { numTrade: 30, rWin: '60.00%', uEquityFinal: 1200, rEquivalentCumuProfitOrLossFinalNormYear: rEq })
+            assert.deepStrictEqual(o.so.derive.rerun.outs, [mem('30.00%'), mem('30.00%')])
+            assert.deepStrictEqual(o.so.derive.direct.outs, [mem('28.00%'), mem('28.00%')])
+        })
+
+        it('WS-FW-11 摘要無法序列化者先於比較即以寫入失敗之訊息拒絕(記憶體內之值較既有差者亦同), 既有策略檔不變', function() {
+            soBoth('bigint', (r, tag) => {
+                assert.deepStrictEqual([r.r, r.code, r.write, eqs(r)], ['invalid fdData: must allow writing strategy files', null, 0, ['25.00%']], tag)
+            })
+        })
+
+        it('WS-FW-11 寫出之摘要非物件者不寫: null者拒絕, 字串者視為無各欄而未達門檻', function() {
+            soBoth('jsonNull', (r, tag) => {
+                assert.notStrictEqual(r.r, 'resolved', tag)
+                assert.deepStrictEqual([r.write, r.files], [0, []], tag)
+            })
+            soBoth('jsonText', (r, tag) => {
+                assert.deepStrictEqual([r.r, r.write, r.files], ['resolved', 0, []], tag)
+            })
+        })
+
+        it('WS-FW-11 存檔前重跑之摘要只於序列化時讀取一次, 其後不再讀: 逐次讀取回不同值者以首次讀得(寫出)之值判斷', function() {
+            //既有28%; 首次25%、其後40%: 不寫; 首次40%、其後25%: 覆寫
+            assert.deepStrictEqual(o.so.once, [{ nGet: 1, write: 0, eq: ['28.00%'] }, { nGet: 1, write: 1, eq: ['40.00%'] }])
         })
 
         it('WS-PF-07 opt之各鍵只讀取一次: 傳給最佳化函數之鍵(順序、Symbol鍵)同{ ...opt }且值為讀得者; 不可列舉之鍵不讀不傳, 繼承之鍵照常讀取而不傳', function() {

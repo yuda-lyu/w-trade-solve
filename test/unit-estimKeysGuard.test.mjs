@@ -2,20 +2,27 @@ import assert from 'assert'
 import fs from 'fs'
 import path from 'path'
 import round from 'lodash-es/round.js'
+import dataProvide from 'w-data-tdprovide'
 import estimKeys from '../src/estimKeys.mjs'
+import estimPicks from '../src/estimPicks.mjs'
+import estimComps from '../src/estimComps.mjs'
 import estimFinder from '../src/estimFinder.mjs'
 import readStrategies from '../src/readStrategies.mjs'
 import genTid from '../src/genTid.mjs'
 import genStrategyFileName from '../src/genStrategyFileName.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdData, name, symbol, interval } from './unit-setup.mjs'
+import { withFs, isUnder } from './tools/strategyFs.mjs'
 
 
-//規格來源: sgud/rule/rulebook.md 之 WS-TP-01、WS-TP-02、WS-KN-02 與 src/estimKeys.mjs 之 JSDoc
+//規格來源: sgud/rule/rulebook.md 之 WS-TP-01、WS-TP-02、WS-KN-02、WS-OP-01 ~ WS-OP-03 與 src/estimKeys.mjs 之 JSDoc
 //  WS-TP-01 opt.thsTp、opt.thsSl(止盈止損候選, 百分比): null、undefined與空陣列為未給(採1至10); 給予者須為陣列, 各元素為有效數字(數字或數字字串, 通過即轉為數值使用與落地),
 //           且除以100取至小數3位後須大於0(即不得為0、負數或小於0.05); 無效即throw `invalid opt.thsTp: must be a non-empty array of positive numbers that stay positive after rounding`(thsSl同式, 不含輸入值), 於建立fdData與載入數據之前
 //  WS-TP-02 opt.thNumTrade、opt.thRWin、opt.thREquivalentCumuProfitOrLossFinalNormYear為入庫之篩選門檻, 無效時改用預設(跨套件規格K3, 不影響下單金額), 不throw
 //  WS-KN-02 同tkid覆寫前, 舊檔之keys(為陣列者)須與本次相同, 不同即throw hash collision(tid由keys縮寫而得, 縮寫後相同而keys不同者其tkid、檔名、name、interval皆同); keys相同者行為不變; 舊檔無keys者不比對
+//  WS-OP-01 opt.funRunStrategyCustom、opt.funRunStrategyCustomBeforeSave: undefined與null為未給; 給了而非函數(含假值)即throw `invalid opt.<名稱>: must be a function`, 後者不論opt.useRunStrategyBeforeSave皆檢測, 先於建立fdData與載入數據
+//  WS-OP-02 timeStart、timeEnd之格式先於建立fdData檢測, 收拒與訊息同w-data-tdprovide(自建提供者時); 給opt.provideData者由該提供者決定, 不替它拒絕
+//  WS-OP-03 JSDoc所舉之各演算法專屬超參數皆為對應演算法所宣告者; 隨代數變化之參數以…Start、…End、…Dynamic三鍵給予
 
 
 let fdTmp = path.resolve('./test/_tmp/estimKeysGuard')
@@ -60,6 +67,13 @@ let runIn = async (fdData, extra = {}, ks = keys, dd = d) => {
     let ss = fs.existsSync(fdData) ? readStrategies(fdData, { readContent: true }) : []
     return { m, ss, seen }
 }
+
+//entries, 經estimPicks、estimComps、estimFinder之呼叫(estimFinder之時間、方向與組成取自opt)
+let entries = (opt, timeStart, timeEnd, fdData) => ({
+    estimPicks: () => estimPicks(ott, name, symbol, interval, d.fdOhlc, d.fdParam, timeStart, timeEnd, 'long', () => [K1], fdData, opt),
+    estimComps: () => estimComps(ott, name, symbol, interval, d.fdOhlc, d.fdParam, timeStart, timeEnd, 'long', '1,0,0', fdData, opt),
+    estimFinder: () => estimFinder(ott, name, symbol, interval, d.fdOhlc, d.fdParam, fdData, opt),
+})
 
 
 describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function() {
@@ -279,6 +293,218 @@ describe('estimKeys之止盈止損候選檢測與覆寫前keys比對', function(
             }), (err) => err.message === 'hash collision: the existing strategy file has different keys')
             assert.strictEqual(fs.readFileSync(fp, 'utf8'), before)
             assert.strictEqual(fs.readdirSync(fdData).length, 1)
+        })
+
+    })
+
+    describe('WS-OP-01 自訂評估核心與存檔前重跑函數之檢測', function() {
+
+        //bads, 給了而非函數者(含假值)
+        let bads = ['PROBE', '', 0, 1, NaN, true, false, {}, [], [() => null], 1n, Symbol('PROBE'), Object.create(null), { call() {}, apply() {} }]
+
+        it('給了而非函數即reject固定訊息(不含輸入值), 不建立fdData、不載入數據; funRunStrategyCustomBeforeSave不論useRunStrategyBeforeSave皆檢測', async function() {
+            let n = 0
+            let extras = [
+                ['funRunStrategyCustom', {}],
+                ['funRunStrategyCustom', { useRunStrategyBeforeSave: true }],
+                ['funRunStrategyCustomBeforeSave', {}],
+                ['funRunStrategyCustomBeforeSave', { useRunStrategyBeforeSave: false }],
+                ['funRunStrategyCustomBeforeSave', { useRunStrategyBeforeSave: true }],
+            ]
+            for (let [key, extra] of extras) {
+                for (let [k, v] of bads.entries()) {
+                    let fdData = path.resolve(fdTmp, 'op1-bad')
+                    //數據資料夾不存在, 且另一函數為有效者: 仍先得此錯誤
+                    await assert.rejects(estimKeys(ott, name, symbol, interval, path.resolve(fdTmp, 'no-ohlc'), path.resolve(fdTmp, 'no-param'), d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, funRunStrategyCustom: stub('20.00%'), ...extra, [key]: v }), (err) => {
+                        assert.strictEqual(err.message, `invalid opt.${key}: must be a function`, `${key} case ${k}`)
+                        return true
+                    })
+                    assert.ok(!fs.existsSync(fdData), `${key} case ${k}`)
+                    n++
+                }
+            }
+            assert.strictEqual(n, extras.length * bads.length)
+        })
+
+        it('null與undefined為未給: 評估核心與存檔前重跑皆採官方回測(摘要含替身所無之欄位)', async function() {
+            let call = async (tag, extra) => {
+                let fdData = path.resolve(fdTmp, `op1-nil-${tag}`)
+                await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, { ...optQuick, thsTp: [3], thsSl: [2], ...extra })
+                return readStrategies(fdData, { readContent: true }).map((s) => 'rSharpe' in s.data.summary)
+            }
+            for (let v of [null, undefined]) {
+                let core = await call(`core-${v}`, { funRunStrategyCustom: v })
+                assert.ok(core.length > 0 && core.every((b) => b), `funRunStrategyCustom ${v}`)
+                let save = await call(`save-${v}`, { funRunStrategyCustom: stub('99.00%'), useRunStrategyBeforeSave: true, funRunStrategyCustomBeforeSave: v })
+                assert.ok(save.length > 0 && save.every((b) => b), `funRunStrategyCustomBeforeSave ${v}`)
+            }
+            //對照: 給了替身者之摘要不含該欄
+            assert.deepStrictEqual(await call('stub', { funRunStrategyCustom: stub('99.00%') }), [false])
+        })
+
+        it('檢測與使用取同一次讀得之值: 各鍵只讀一次, 首讀為函數而其後改回非函數者照常以首讀之函數求解', async function() {
+            let fdData = path.resolve(fdTmp, 'op1-once')
+            let reads = { funRunStrategyCustom: 0, funRunStrategyCustomBeforeSave: 0 }
+            let runs = { funRunStrategyCustom: 0, funRunStrategyCustomBeforeSave: 0 }
+            let rEqs = { funRunStrategyCustom: '20.00%', funRunStrategyCustomBeforeSave: '30.00%' }
+            let opt = { ...optQuick, useRunStrategyBeforeSave: true }
+            for (let key of Object.keys(reads)) {
+                Object.defineProperty(opt, key, {
+                    enumerable: true,
+                    get() {
+                        reads[key]++
+                        if (reads[key] > 1) {
+                            return 'PROBE'
+                        }
+                        return async () => {
+                            runs[key]++
+                            return stub(rEqs[key])()
+                        }
+                    },
+                })
+            }
+            await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, fdData, opt)
+            assert.deepStrictEqual(reads, { funRunStrategyCustom: 1, funRunStrategyCustomBeforeSave: 1 })
+            assert.ok(runs.funRunStrategyCustom > 0 && runs.funRunStrategyCustomBeforeSave > 0)
+            assert.deepStrictEqual(readStrategies(fdData, { readContent: true }).map((s) => s.data.summary.rEquivalentCumuProfitOrLossFinalNormYear), ['30.00%'])
+        })
+
+        it('經estimPicks、estimComps、estimFinder同樣reject且不建立fdData', async function() {
+            let fdData = path.resolve(fdTmp, 'op1-entry')
+            for (let key of ['funRunStrategyCustom', 'funRunStrategyCustomBeforeSave']) {
+                let opt = { ...optQuick, [key]: 'PROBE', mode: 'long', comps: '1,0,0', timeStart: d.timeStart, timeEnd: d.timeEnd }
+                for (let [tag, fn] of Object.entries(entries(opt, d.timeStart, d.timeEnd, fdData))) {
+                    await assert.rejects(fn(), (err) => err.message === `invalid opt.${key}: must be a function`, `${tag} ${key}`)
+                    assert.ok(!fs.existsSync(fdData), `${tag} ${key}`)
+                }
+            }
+        })
+
+    })
+
+    describe('WS-OP-02 起訖時間之格式先於建立fdData檢測', function() {
+
+        //ts, 非空字串之時刻(有效與各種無效寫法)
+        let ts = [
+            '2020-01-02T00:00:00', '2020-02-29T23:59:59', '0000-01-01T00:00:00', '9999-12-31T23:59:59', //有效
+            '2020-01-02', '2020-01-02T00:00', '2020-01-02 00:00:00', '2020-1-2T0:0:0', '2020-01-02t00:00:00', '20200102T000000', //寫法不同
+            '2020-01-02T00:00:00Z', '2020-01-02T00:00:00+08:00', '2020-01-02T00:00:00.000', '2020-01-02T00:00:00:000', //帶時區或毫秒
+            ' 2020-01-02T00:00:00', '2020-01-02T00:00:00 ', '2020-01-02T00:00:00\n', '2020-01-02T00:00:0０', //前後空白與全形
+            '2020-13-01T00:00:00', '2020-00-10T00:00:00', '2020-02-30T00:00:00', '2021-02-29T00:00:00', '2020-04-31T00:00:00', //無此日
+            '2020-01-02T24:00:00', '2020-01-02T00:60:00', '2020-01-02T00:00:60', //無此時刻
+            '10000-01-01T00:00:00', '-2020-01-02T00:00:00', 'PROBE', '0', ' ',
+        ]
+
+        it('收拒與訊息同w-data-tdprovide(同一批輸入逐一比對, 起訖各自與兩者皆給), 拒絕者不建立fdData、不讀序列檔', async function() {
+            this.timeout(120000)
+            let pv = dataProvide(d.fdOhlc, d.fdParam)
+            let isMsg = (m) => /^invalid time(Start|End): must be a time string YYYY-MM-DDTHH:mm:ss$/.test(m)
+            let count = { ok: 0, bad: 0 }
+            let pairs = [...ts.map((t) => [t, d.timeEnd]), ...ts.map((t) => [d.timeStart, t]), ...ts.map((t) => [t, t])]
+            for (let [i, [a, b]] of pairs.entries()) {
+                let tag = JSON.stringify([a, b])
+                //want, w-data-tdprovide之格式拒絕訊息(其他錯誤如超出資料範圍者不屬格式)
+                let want = null
+                try {
+                    await pv.buildGetTimeSeriesByTimeRange(a, b)
+                }
+                catch (err) {
+                    want = isMsg(err.message) ? err.message : null
+                }
+                let fdData = path.resolve(fdTmp, `op2-${i}`)
+                let got = null
+                let nRead = 0
+                await withFs({
+                    readFileSync: (orig) => function (p, ...args) {
+                        if (isUnder(p, d.fdOhlc) || isUnder(p, d.fdParam)) {
+                            nRead++
+                        }
+                        return orig.call(this, p, ...args)
+                    },
+                }, async () => {
+                    try {
+                        await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, a, b, 'long', keys, fdData, { ...optQuick, thsTp: [3], thsSl: [2], funRunStrategyCustom: stub('20.00%') })
+                    }
+                    catch (err) {
+                        got = isMsg(err.message) ? err.message : null
+                    }
+                })
+                assert.strictEqual(got, want, tag)
+                assert.strictEqual(fs.existsSync(fdData), want === null, `${tag} fdData`)
+                if (want !== null) {
+                    assert.strictEqual(nRead, 0, `${tag} 不讀序列檔`)
+                }
+                count[want === null ? 'ok' : 'bad']++
+            }
+            assert.deepStrictEqual(count, { ok: 12, bad: pairs.length - 12 }, '鑑別前提: 4種有效寫法 × 3')
+        })
+
+        it('給opt.provideData者不檢格式(由該提供者決定收拒), 原樣交給其建構函數', async function() {
+            let args = []
+            let provideData = {
+                buildGetTimeSeriesByTimeRange(a, b) {
+                    args.push([a, b])
+                    return () => []
+                },
+            }
+            let fdData = path.resolve(fdTmp, 'op2-pd')
+            await estimKeys(ott, name, symbol, interval, 'x', 'x', 'D1', 'D9', 'long', keys, fdData, { ...optQuick, provideData, thsTp: [3], thsSl: [2], funRunStrategyCustom: stub('20.00%') })
+            assert.deepStrictEqual(args, [['D1', 'D9']])
+            assert.strictEqual(readStrategies(fdData).length, 1)
+        })
+
+        it('經estimPicks、estimComps、estimFinder同樣reject且不建立fdData', async function() {
+            let fdData = path.resolve(fdTmp, 'op2-entry')
+            for (let [k, a, b] of [['timeStart', '2020-01-01', d.timeEnd], ['timeEnd', d.timeStart, '2020-01-01']]) {
+                let opt = { ...optQuick, funRunStrategyCustom: stub('20.00%'), mode: 'long', comps: '1,0,0', timeStart: a, timeEnd: b }
+                for (let [tag, fn] of Object.entries(entries(opt, a, b, fdData))) {
+                    await assert.rejects(fn(), (err) => err.message === `invalid ${k}: must be a time string YYYY-MM-DDTHH:mm:ss`, `${tag} ${k}`)
+                    assert.ok(!fs.existsSync(fdData), `${tag} ${k}`)
+                }
+            }
+        })
+
+    })
+
+    describe('WS-OP-03 JSDoc所舉之各演算法專屬超參數', function() {
+
+        it('所舉各鍵皆為對應演算法所宣告者: 給不同值時funGenerationBefore收到之現值隨之改變', async function() {
+            this.timeout(120000)
+            let src = fs.readFileSync(path.resolve('./src/estimKeys.mjs'), 'utf8')
+            let line = src.split(/\r?\n/).find((l) => l.includes('另各演算法有其專屬超參數'))
+            let exs = [...line.split('另各演算法有其專屬超參數')[1].matchAll(/(PSO|RGA|DE|HS|ACO)之([A-Za-z0-9]+)/g)].map((m) => [m[1], m[2]])
+            assert.deepStrictEqual(exs.map((e) => e[0]).sort(), ['ACO', 'DE', 'HS', 'PSO', 'RGA'], '五種演算法各舉一鍵')
+            assert.ok(/Start.*End.*Dynamic/.test(line), '說明隨代數變化之參數以…Start、…End、…Dynamic三鍵給予')
+            //first, 第1代之params(隨代數變化之參數於第1代為其…Start之值)
+            let first = async (methodOml, tag, extra) => {
+                let ps = null
+                await estimKeys(ott, name, symbol, interval, d.fdOhlc, d.fdParam, d.timeStart, d.timeEnd, 'long', keys, path.resolve(fdTmp, `op3-${methodOml}-${tag}`), {
+                    ...optQuick,
+                    thsTp: [3],
+                    thsSl: [2],
+                    funRunStrategyCustom: stub('20.00%'),
+                    methodOml,
+                    Ns: 8, //族群數與迴圈數一次給齊, 各演算法只取用自身認得者
+                    Na: 8,
+                    Ng: 2,
+                    Nl: 2,
+                    Ni: 2,
+                    ...extra,
+                    funGenerationBefore: (o) => {
+                        if (ps === null) {
+                            ps = { ...o.params }
+                        }
+                    },
+                })
+                return ps
+            }
+            for (let [methodOml, key] of exs) {
+                let vs = key === 'rgaCrossover' ? ['Flat Crossover', 'Linear Crossover'] : [0.3, 0.7] //rgaCrossover為列舉字串, 其餘為數值
+                let a = await first(methodOml, 'a', { [key]: vs[0] })
+                let b = await first(methodOml, 'b', { [key]: vs[1] })
+                let ks = Object.keys(a).filter((k) => a[k] !== b[k])
+                assert.deepStrictEqual(ks, [key.replace(/Start$/, '')], `${methodOml} ${key}`)
+            }
         })
 
     })

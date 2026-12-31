@@ -1,9 +1,12 @@
 import assert from 'assert'
 import fs from 'fs'
+import path from 'path'
+import { spawnSync } from 'child_process'
+import * as nodeModule from 'module'
+import { fileURLToPath } from 'url'
 import estimPicks from '../src/estimPicks.mjs'
 import ott from 'w-trade-backtest/src/ott.mjs'
 import { buildFdTmp, buildFdData, name, symbol, interval } from './unit-setup.mjs'
-import { withFs, isUnder } from './tools/strategyFs.mjs'
 
 
 //規格來源: src/estimPicks.mjs
@@ -120,42 +123,25 @@ describe('estimPicks', function() {
 
     describe('指標key之順序(WS-RD-05)', function() {
 
-        it('各類之key依字碼單元排序, 與資料夾之列舉順序無關', async function() {
-            //檔名大小寫混用、含底線與數字: 字碼順序為 數字 < 大寫 < 底線 < 小寫; 列舉順序以替換fs.readdirSync之回傳重排
-            let ks = ['a_2', 'B_1', '_c', 'a_10', 'A_3', 'index_b', 'index_A', 'index__c', 'x_vbs_b', 'x_vbs_A', 'X_vbs_b1']
-            let dm = buildFdData(fdTmp, 'order', ks, { n: 10 })
+        it('各類之key依字碼單元排序, 與序列提供者所給清單之順序無關(子行程以模組解析鉤子把提供者之getKeysParam換成刻意不排序者)', function() {
+            this.timeout(120000)
+            if (typeof nodeModule.register !== 'function') {
+                console.log('略過: module.register需Node >= 20.6(或18.19)')
+                this.skip()
+            }
+            let r = spawnSync(process.execPath, [fileURLToPath(new URL('./tools/keyOrderRun.mjs', import.meta.url)), path.resolve(fdTmp, 'order-run'), 'picks'], { encoding: 'utf8', windowsHide: true, timeout: 100000 })
+            assert.strictEqual(r.status, 0, `子行程失敗: ${String(r.stderr).slice(0, 800)}`)
+            let o = JSON.parse(String(r.stdout).trim().split('\n').pop())
             let want = {
                 keysNorm: ['A_3', 'B_1', '_c', 'a_10', 'a_2'],
                 keysIndex: ['index_A', 'index__c', 'index_b'],
                 keysVolumn: ['X_vbs_b1', 'x_vbs_A', 'x_vbs_b'],
             }
-            let orders = {
-                raw: (r) => r,
-                reverse: (r) => [...r].reverse(),
-                rotate: (r) => [...r.slice(4), ...r.slice(0, 4)],
-            }
-            for (let [tag, order] of Object.entries(orders)) {
-                let got = null
-                let listed = null
-                await withFs({
-                    readdirSync: (orig) => function (p, ...args) {
-                        let r = orig.call(this, p, ...args)
-                        if (!isUnder(p, dm.fdParam)) {
-                            return r
-                        }
-                        r = order(r)
-                        listed = r.map((v) => String(v.name ?? v))
-                        return r
-                    },
-                }, () => assert.rejects(call({
-                    fdOhlc: dm.fdOhlc,
-                    fdParam: dm.fdParam,
-                    funPickKeys: (r) => {
-                        got = r
-                        return []
-                    },
-                }), /invalid keys/))
-                assert.strictEqual(listed.length, ks.length, `${tag} 前提: 列舉經替身`)
+            assert.deepStrictEqual(Object.keys(o), ['sorted', 'reverse', 'rotate'])
+            for (let [tag, { given, got, msg }] of Object.entries(o)) {
+                assert.strictEqual(given.length, 11, `${tag} 前提: 清單經替身`)
+                assert.strictEqual(JSON.stringify(given) === JSON.stringify([...given].sort()), tag === 'sorted', `${tag} 前提: 除對照外皆未排序`)
+                assert.match(msg, /^invalid keys: /, tag)
                 assert.deepStrictEqual(got, want, tag)
             }
         })

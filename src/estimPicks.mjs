@@ -33,8 +33,8 @@ let readFilter = (opt, key) => {
  * @param {String} interval 輸入K線週期字串，例如'4hr'
  * @param {String} fdOhlc 輸入儲存K線(ohlc)序列資料夾字串
  * @param {String} fdParam 輸入儲存指標參數序列資料夾字串
- * @param {String} timeStart 輸入回測起始時間字串，格式'YYYY-MM-DDTHH:mm:ss'
- * @param {String} timeEnd 輸入回測結束時間字串，格式'YYYY-MM-DDTHH:mm:ss'
+ * @param {String} timeStart 輸入回測起始時間字串，格式'YYYY-MM-DDTHH:mm:ss'，格式不合者於建立fdData之前throw(見estimKeys)
+ * @param {String} timeEnd 輸入回測結束時間字串，格式'YYYY-MM-DDTHH:mm:ss'，格式不合者於建立fdData之前throw(見estimKeys)
  * @param {String} mode 輸入交易方向字串，可選'long'或'short'
  * @param {Function} funPickKeys 輸入挑選keys函數，傳入{keysNorm,keysIndex,keysVolumn}物件，回傳待率定之指標key字串陣列
  * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject

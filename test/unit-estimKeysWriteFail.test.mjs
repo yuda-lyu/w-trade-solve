@@ -289,6 +289,95 @@ describe('estimKeys之策略資料夾建立與策略檔寫入失敗', function()
             }
         })
 
+        it('覆寫之日誌(較差者、基礎單位口徑不同、時間口徑不同)於寫入成功後才印: 寫入失敗者一行皆不印, 成功者於改名之後恰印一行', async function() {
+            let unit = { rule: { stepSize: 0.001, minQty: 0.001, minNotional: 5 } }
+            let cases = [
+                ['worse', {}, '覆寫較差策略...'],
+                ['unit', { unit }, '警告: 既有策略與本次之基礎單位口徑不同, 以本次口徑覆寫(不比較等效年化)'],
+                ['time', { intervalSec: 14400, timeBasis: 'span' }, '警告: 既有策略與本次之時間口徑不同, 以本次口徑覆寫(不比較等效年化)'],
+            ]
+            for (let [tag, extra, msg] of cases) {
+                let fdData = path.resolve(fdTmp, `log-${tag}`)
+                let s = await seed(fdData)
+                let events = []
+                //run, 開日誌求解, 依序記錄改名(寫入完成)與覆寫之日誌
+                let run = async (fail) => {
+                    events = []
+                    let logOrig = console.log
+                    console.log = (...args) => {
+                        let t = String(args[0])
+                        if (t.startsWith('覆寫') || t.startsWith('警告')) {
+                            events.push(t)
+                        }
+                    }
+                    try {
+                        return await withFs({
+                            writeFileSync: (orig) => (p, c, o) => {
+                                if (fail && isUnder(p, fdData)) {
+                                    throw sysErr('ENOSPC', p)
+                                }
+                                return orig(p, c, o)
+                            },
+                            renameSync: (orig) => (a, b) => {
+                                let r = orig(a, b)
+                                if (isUnder(b, fdData)) {
+                                    events.push('renamed')
+                                }
+                                return r
+                            },
+                        }, () => solve(fdData, { ...extra, funRunStrategyCustom: stub('90.00%'), useShowLog: true }))
+                    }
+                    finally {
+                        console.log = logOrig
+                    }
+                }
+                await rejectsFixed(run(true), MSG_WRITE, 'ENOSPC', tag)
+                assert.deepStrictEqual(events, [], `${tag} 寫入失敗`)
+                assert.ok(fs.readFileSync(s.fp).equals(s.bytes), `${tag} 既有檔不變`)
+                await run(false)
+                assert.deepStrictEqual(events, ['renamed', msg], `${tag} 寫入成功`)
+            }
+        })
+
+        it('覆寫之日誌只於開日誌而確有覆寫時印: 寫出新檔者無此日誌(亦不印空白列), 未開日誌者覆寫時不印', async function() {
+            let unit = { rule: { stepSize: 0.001, minQty: 0.001, minNotional: 5 } }
+            //run, 求解並收集全部日誌之引數
+            let run = async (fdData, extra) => {
+                let calls = []
+                let logOrig = console.log
+                console.log = (...args) => {
+                    calls.push(args)
+                }
+                try {
+                    await solve(fdData, extra)
+                }
+                finally {
+                    console.log = logOrig
+                }
+                return calls
+            }
+            let isOver = (args) => /^(覆寫|警告)/.test(String(args[0]))
+
+            //新檔: 有其他日誌('可用參數組')而無零引數之呼叫、無覆寫之日誌
+            let fdNew = path.resolve(fdTmp, 'log-new')
+            let calls = await run(fdNew, { useShowLog: true })
+            assert.strictEqual(listAll(fdNew).length, 1)
+            assert.ok(calls.some((args) => args[1] === '可用參數組'))
+            assert.strictEqual(calls.filter((args) => args.length === 0).length, 0)
+            assert.strictEqual(calls.filter(isOver).length, 0)
+
+            //未開日誌: 檔案確有覆寫而無覆寫之日誌
+            for (let [tag, extra] of [['worse', {}], ['unit', { unit }], ['time', { intervalSec: 14400, timeBasis: 'span' }]]) {
+                for (let off of [{}, { useShowLog: false }]) {
+                    let fdData = path.resolve(fdTmp, `log-off-${tag}-${Object.keys(off).length}`)
+                    let s = await seed(fdData)
+                    let cs = await run(fdData, { ...extra, ...off, funRunStrategyCustom: stub('90.00%') })
+                    assert.ok(!fs.readFileSync(s.fp).equals(s.bytes), `${tag} 前提: 已覆寫`)
+                    assert.strictEqual(cs.filter(isOver).length, 0, tag)
+                }
+            }
+        })
+
         it('存檔前重跑(useRunStrategyBeforeSave)後之寫檔失敗同樣reject', async function() {
             let fdData = path.resolve(fdTmp, 'rerun')
             await withFs({

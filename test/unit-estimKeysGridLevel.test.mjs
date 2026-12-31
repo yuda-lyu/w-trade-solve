@@ -452,6 +452,24 @@ describe('estimKeys之條件門檻格點與交易次數級距', function() {
             assert.strictEqual(ss[0].data.levelNumTrade, 6)
         })
 
+        it('存檔前重跑之前之預查亦依下界組檔名: 同一級距設定已有不較差之策略者不重跑, 評估核心較佳者才重跑', async function() {
+            let fdData = path.resolve(fdTmp, 'l6')
+            await runIn(fdData, { funRunStrategyCustom: rec(smOf(7, '30.00%')).core, levelNumTradeBounds: bds })
+            for (let [rEq, nExp] of [['20.00%', 0], ['30.00%', 0], ['40.00%', 1]]) {
+                let nSave = 0
+                await runIn(fdData, {
+                    funRunStrategyCustom: rec(smOf(7, rEq)).core,
+                    useRunStrategyBeforeSave: true,
+                    funRunStrategyCustomBeforeSave: async () => {
+                        nSave++
+                        return { summary: smOf(7, rEq) }
+                    },
+                    levelNumTradeBounds: bds,
+                })
+                assert.strictEqual(nSave > 0 ? 1 : 0, nExp, `核心 ${rEq}, 重跑 ${nSave} 次`)
+            }
+        })
+
         it('無效時reject(訊息固定、不含輸入值), 不建立fdData、不載入數據', async function() {
             let bad = [{ length: 0 }, 'x', {}, 3, [0], [-1], [1.5], [1, 1], [3, 2], ['a'], [null], [NaN], [Infinity], [2 ** 53], ['0x10'], [true], [new Number(1)], Array.from({ length: 102 }, (v, i) => i + 1)]
             for (let [k, v] of bad.entries()) {

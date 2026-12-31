@@ -2,7 +2,7 @@
 
 本檔為套件設計與開發階段之規則帳本(藍圖),為要求程式碼須長成什麼樣,或由規格產出之測試(項目/說明/流程)有哪些,包含軸、單一擁有者、已知限制、破壞性變更紀錄,以及對應是哪些測試檔案或指令等,由agent自行編列、擴充與維護.當前已做到哪些記於`sgud/state/state.md`.過長時依類型拆為`rulebook_<類型>.md`,本檔只留索引.
 
-> 規則編號:本套件於 2.0.39 尚無編號慣例,自「研究用本金與基礎單位」起以 `WS-BU-<兩位數>` 編列(BU = base unit);後續新類型另立前綴:`WS-GL-<兩位數>`(GL = grid & level,條件門檻之格點與交易次數之級距)、`WS-KN-<兩位數>`(KN = key name,鍵名與期別)、`WS-TB-<兩位數>`(TB = time basis,每根 K 線之秒數與時間口徑)、`WS-TP-<兩位數>`(TP = take profit & stop loss,止盈止損候選)、`WS-FL-<兩位數>`(FL = folder level,列舉層數)、`WS-FW-<兩位數>`(FW = file write,策略資料夾之建立與策略檔寫入)、`WS-DT-<兩位數>`(DT = date & time,日期與時間之處理)、`WS-PF-<兩位數>`(PF = performance,求解之效能)、`WS-RD-<兩位數>`(RD = random,可重現之隨機取值)、`WS-RS-<兩位數>`(RS = read state,讀不到不等於沒有).路徑為套件根相對路徑;測試以 `npm test`(mocha `--parallel`).
+> 規則編號:本套件於 2.0.39 尚無編號慣例,自「研究用本金與基礎單位」起以 `WS-BU-<兩位數>` 編列(BU = base unit);後續新類型另立前綴:`WS-GL-<兩位數>`(GL = grid & level,條件門檻之格點與交易次數之級距)、`WS-KN-<兩位數>`(KN = key name,鍵名與期別)、`WS-TB-<兩位數>`(TB = time basis,每根 K 線之秒數與時間口徑)、`WS-TP-<兩位數>`(TP = take profit & stop loss,止盈止損候選)、`WS-FL-<兩位數>`(FL = folder level,列舉層數)、`WS-FW-<兩位數>`(FW = file write,策略資料夾之建立與策略檔寫入)、`WS-DT-<兩位數>`(DT = date & time,日期與時間之處理)、`WS-PF-<兩位數>`(PF = performance,求解之效能)、`WS-RD-<兩位數>`(RD = random,可重現之隨機取值)、`WS-RS-<兩位數>`(RS = read state,讀不到不等於沒有)、`WS-RG-<兩位數>`(RG = range,求解之範圍)、`WS-OP-<兩位數>`(OP = option,自訂函數、起訖時間之格式與文件所舉之鍵).路徑為套件根相對路徑;測試以 `npm test`(mocha `--parallel`).
 
 ## 索引
 
@@ -15,9 +15,10 @@
 | 每根 K 線之秒數與時間口徑(`estimKeys` 之 `opt.intervalSec`、`opt.timeBasis`) | WS-TB-01 ~ WS-TB-05 | 本檔 §5 |
 | 止盈止損候選(`estimKeys` 之 `opt.thsTp`、`opt.thsSl` 之檢測;入庫篩選門檻維持無效用預設) | WS-TP-01 ~ WS-TP-02 | 本檔 §6 |
 | 列舉層數(呼叫 wsemi 列舉函數須明給層數;`readStrategies`) | WS-FL-01 | 本檔 §8 |
-| 策略資料夾之建立、策略檔寫入與讀舊檔(寫入失敗不靜默、暫存檔改名、`fdData` 之 NUL、讀取端略過暫存檔、舊檔讀不出拒寫、策略夾不得為連結、訊息不含輸入值、寫入前重做比較、以存檔前重跑之成績決定入庫) | WS-FW-01 ~ WS-FW-10 | 本檔 §9 |
+| 策略資料夾之建立、策略檔寫入與讀舊檔(寫入失敗不靜默、暫存檔改名、`fdData` 之 NUL、讀取端略過暫存檔、舊檔讀不出拒寫、策略夾不得為連結、訊息不含輸入值、寫入前重做比較、以存檔前重跑之成績決定入庫、寫出與判斷同源) | WS-FW-01 ~ WS-FW-11 | 本檔 §9 |
 | 日期與時間之處理(日期函數取自 wsemi、台北「現在」字串、`solve.timeSolved`、時區時間函數不自留複本、回測套件移除 `ott` 參數) | WS-DT-01 ~ WS-DT-05 | 本檔 §10 |
 | 求解之效能(重複之設計變數組不再評估、覆寫前比較之下界、求解時間與日誌摘要只在需要時取、預建之序列提供者 `opt.provideData`、`opt` 每鍵只讀一次) | WS-PF-01 ~ WS-PF-07 | 本檔 §11 |
+| 自訂函數、起訖時間之格式與文件所舉之鍵(`opt.funRunStrategyCustom`、`opt.funRunStrategyCustomBeforeSave`、`timeStart`、`timeEnd`、JSDoc 所舉之專屬超參數) | WS-OP-01 ~ WS-OP-03 | `rulebook_estim.md` §15 |
 | 可重現之隨機取值(`estimFinder`、`estimComps` 之 `opt.random`:檢測、取值之次序與公式、原樣交給最佳化函數、未給時之路徑不變;候選之指標 key 先排序) | WS-RD-01 ~ WS-RD-05 | 本檔 §12 |
 | 求解之範圍(`estimFinder` 之方向、期間、組成,`estimComps` 之三段計數,`estimPicks` 之過濾函數:給了而無效即拒) | WS-RG-01 ~ WS-RG-03 | 本檔 §14 |
 | 讀不到不等於沒有(列舉端之狀態與策略檔內容讀不到即 throw;`fsIsFolder`、`statSync` 站點全集;列舉失敗之訊息;`tid` 與舊式檔名原樣切開) | WS-RS-01 ~ WS-RS-05 | 本檔 §13 |
@@ -29,7 +30,7 @@
 | 檔 | 內容 | 條號或節 |
 |---|---|---|
 | `rulebook.md`(本檔) | 總說明、依類之〈索引〉、已知限制、日期與時間之處理(WS-DT) | 〈索引〉、§7 已知限制、§10 日期與時間之處理 |
-| `rulebook_estim.md` | 本金與基礎單位(WS-BU)、格點與級距(WS-GL)、鍵名與期別(WS-KN)、每根秒數與時間口徑(WS-TB)、止盈止損候選(WS-TP)、求解之範圍(WS-RG) | §1 研究用本金與基礎單位、§3 條件門檻之格點與交易次數之級距、§4 鍵名與期別、§5 每根 K 線之秒數與時間口徑、§6 止盈止損候選 |
+| `rulebook_estim.md` | 本金與基礎單位(WS-BU)、格點與級距(WS-GL)、鍵名與期別(WS-KN)、每根秒數與時間口徑(WS-TB)、止盈止損候選(WS-TP)、求解之範圍(WS-RG)、自訂函數與起訖時間之格式(WS-OP) | §1 研究用本金與基礎單位、§3 條件門檻之格點與交易次數之級距、§4 鍵名與期別、§5 每根 K 線之秒數與時間口徑、§6 止盈止損候選、§14 求解之範圍、§15 自訂函數、起訖時間之格式與文件所舉之鍵 |
 | `rulebook_solve.md` | 求解之效能(WS-PF)、可重現之隨機取值(WS-RD) | §11 求解之效能、§12 可重現之隨機取值 |
 | `rulebook_file.md` | 列舉層數(WS-FL)、策略檔寫入與讀舊檔(WS-FW)、讀不到不等於沒有(WS-RS) | §8 列舉層數、§9 策略資料夾之建立、策略檔寫入與讀舊檔、§13 讀不到不等於沒有 |
 | `rulebook_test.md` | 測試表 | §2 測試表 |

@@ -189,7 +189,20 @@ let chkRatioOld = (v) => {
 }
 
 
-//writeStrategy, 以「寫暫存檔再改名」寫出策略檔(格式化2空白之json), 任何失敗皆throw, 且既有檔不變、不留暫存檔; 回傳寫出之json字串(即檔案內容)
+//summaryAsWritten, 回測摘要寫入策略檔後再讀回之內容(序列化一次再解析), 供呼叫端以之衍生各欄位、判斷是否寫入並寫出, 使判斷所用之值與檔內之值同源:
+//  記憶體內之摘要可帶toJSON、存取器或不可列舉之屬性, 其值可能與寫出者不同; 以鍵'summary'包住, 使toJSON收到之鍵同實際寫出時
+//  無法序列化(如含BigInt或循環參照)同為寫入失敗, throw其固定訊息
+let summaryAsWritten = (summary) => {
+    try {
+        return JSON.parse(JSON.stringify({ summary })).summary
+    }
+    catch (err) {
+        throw new Error(MSG_WRITE)
+    }
+}
+
+
+//writeStrategy, 以「寫暫存檔再改名」寫出策略檔(格式化2空白之json), 任何失敗皆throw, 且既有檔不變、不留暫存檔
 let writeStrategy = (fpStrategy, data) => {
 
     //c, 序列化失敗(如摘要含BigInt或循環參照)同為寫入失敗
@@ -202,9 +215,7 @@ let writeStrategy = (fpStrategy, data) => {
     }
 
     chkFsResult(fsWriteTextAtomic(fpStrategy, c, { retries: RETRIES_RENAME }), MSG_WRITE)
-
-    return c
 }
 
 
-export { chkNotLinkFolder, isFolderToList, listStrategyItems, readStrategyListed, chkFdData, ensureFdData, errStrategyOld, readStrategyOld, chkRatioOld, writeStrategy, ptnTmpStrategy }
+export { chkNotLinkFolder, isFolderToList, listStrategyItems, readStrategyListed, chkFdData, ensureFdData, errStrategyOld, readStrategyOld, chkRatioOld, summaryAsWritten, writeStrategy, ptnTmpStrategy }

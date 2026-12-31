@@ -15,7 +15,7 @@ import { withFs, sysErr, failAt, rejectsFixed, holdFile } from './tools/strategy
 //    fd非資料夾時回傳[], 資料夾內無檔案時回傳[]
 //    僅列檔案, 資料夾不列入(fsTreeFolder以levelLimit為1列舉第1層, 故子資料夾內檔案亦不列入)
 //    opt.fromContent決定解析來源, 可選'filename'|'content'|'auto'(預設):
-//      'filename': 主檔名以wsemi replace剔除全部'.json'後依cont.dlmPkgs切段, 依序為tid、levelNumTrade與
+//      'filename': 主檔名(只剔除尾端之'.json')依cont.dlmPkgs切段, 依序為tid、levelNumTrade與
 //        rEquivalentCumuProfitOrLossFinalNormYear, 三者皆為字串, 缺段者為空字串, 切不出tid者略過
 //      'content': 讀檔內json之tid、tkid、levelNumTrade與summary.rEquivalentCumuProfitOrLossFinalNormYear,
 //        levelNumTrade轉為字串, 無tkid欄位時由tid與levelNumTrade組出, 非合法json或無tid者略過
@@ -329,12 +329,26 @@ describe('readStrategies', function() {
             assert.strictEqual(ss[0].tid, 'foo.txt')
         })
 
-        it('檔名內多處.json皆被剔除', function() {
-            let fd = buildFd('multi')
-            fs.writeFileSync(path.resolve(fd, 'a.jsonb.json'), '{}', 'utf8')
-
-            let ss = readStrategies(fd)
-            assert.strictEqual(ss[0].tid, 'ab')
+        it('主檔名只剔除尾端之.json: 名稱內其他位置之.json保留, 由讀回之欄位可重組原檔名(WS-RS-05)', function() {
+            let dl = cont.dlmPkgs
+            for (let [i, [fn, tid, lv, rEq]] of [
+                ['a.jsonb.json', 'a.jsonb', '', ''],
+                ['a.json.json', 'a.json', '', ''],
+                [`long ║ ma.json_1day${dl}12${dl}31.25%.json`, 'long ║ ma.json_1day', '12', '31.25%'],
+                [`long ║ ma.json ║ rsi${dl}12${dl}-3%.json`, 'long ║ ma.json ║ rsi', '12', '-3%'],
+                [`a.json${dl}7`, 'a.json', '7', ''], //尾端無.json者原樣
+                ['a.json.txt', 'a.json.txt', '', ''],
+                ['a.jsonx', 'a.jsonx', '', ''],
+                ['axjson', 'axjson', '', ''], //點為字面
+            ].entries()) {
+                let fd = buildFd(`multi-${i}`)
+                fs.writeFileSync(path.resolve(fd, fn), '{}', 'utf8')
+                let ss = readStrategies(fd)
+                assert.strictEqual(ss.length, 1, fn)
+                assert.deepStrictEqual([ss[0].name, ss[0].tid, ss[0].levelNumTrade, ss[0].rEquivalentCumuProfitOrLossFinalNormYear, ss[0].tkid], [fn, tid, lv, rEq, `${tid}:${lv}`], fn)
+                assert.strictEqual(ss[0].mode, tid.split(cont.dlmSeps)[0], fn)
+                assert.deepStrictEqual(ss[0].ps, tid.split(cont.dlmSeps).slice(1), fn)
+            }
         })
 
         it('主檔名剔除.json後為空字串者被略過', function() {
