@@ -46,3 +46,5 @@
 | 2026-12-29 | 全域技能 | role-coder-for-validate | #40 Step 6〈以共用函數取代自寫之判定、轉換或清單〉建議點名四捨五入函數:lodash `round` 與 wsemi `round` 對 `13.95 / 100` 取 3 位得 0.14 與 0.139,盤查表列為可互換而實際改變有效輸入之結果;100,000 個候選中只有 2 個不同,少量抽樣對拍看不出,宜以實際步長全數列舉 | 本輪以 160,013 個值逐一對拍,不同 2 個 |
 | 2026-12-31 | 全域技能 | role-coder-for-test | #41 `references/mutation.md` 建議補一條:測試以重排環境(如替換 `readdirSync` 之回傳順序)驗本套件之防護時,相依套件升版後若自行做了同一件事(如已排序),該測試照樣全綠而不再驗到本套件之防護.相依升版後須對「本套件自有而相依亦可能提供」之防護重跑其改回驗證,並把替身改放在相依套件之回傳處(直接給未排序之清單),不放在更底層 | WS-RD-05 兩案原重排 `readdirSync`,相依套件改為自行排序後移除本套件之 `.sort()` 仍全綠;改以解析鉤子替換相依之回傳後轉紅 |
 | 2026-12-31 | 處置 | 承接 #41 | 已採用:寫入 role-coder-for-test `references/mutation.md` 第 20 點 | 全域技能設定庫 |
+| 2027-01-01 | 自有套件 | w-data-tdprovide 與本套件 `opt.provideData` | #42 `opt.provideData` 之介面只要求 `buildGetTimeSeriesByTimeRange`,`estimPicks` 列舉指標 key 因此仍由 `fdParam` 另建提供者.若日後要由同一提供者列舉,須把 `getKeysParam` 納入介面(選配,有則用);本輪依裁示只在 README 與 JSDoc 註明 | 規則帳本 WS-PF-06 |
+| 2027-01-01 | 自有套件(處置) | w-data-tdprovide 與本套件 `opt.provideData` | #43 承接 #42:主控裁定目前不做,說明已寫明;有使用需求時再把 `getKeysParam` 列為選配介面. | 主控核對 |

@@ -397,6 +397,7 @@ let estimKeys = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart, 
         throw new Error(`invalid keys: must not contain the separator '${cont.dlmSeps}'`)
     }
     chkFdData(fdData)
+    fdData = path.resolve(fdData) //於呼叫當時定案: 策略檔於求解途中才寫, 其間工作目錄可能已切換
 
     //optReader, opt之各鍵只讀取一次(本函數與傳給最佳化函數者皆取讀得之值)
     let optReader = buildOptReader(opt)

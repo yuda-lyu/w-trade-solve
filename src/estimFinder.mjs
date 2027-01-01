@@ -29,7 +29,7 @@ let isGiven = (v) => v !== undefined && v !== null
  * @param {String} fdOhlc 輸入儲存K線(ohlc)序列資料夾字串
  * @param {String} fdParam 輸入儲存指標參數序列資料夾字串
  * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject
- * @param {Object} [opt={}] 輸入設定物件，預設{}，全部欄位皆傳遞至estimComps
+ * @param {Object} [opt={}] 輸入設定物件，預設{}，全部欄位皆傳遞至estimComps；給provideData時fdParam亦須有效(見estimPicks)
  * @param {String} [opt.mode=null] 輸入交易方向字串，可選'long'或'short'，未給予時隨機取一，給予而無效時throw，預設null
  * @param {String} [opt.timeStart='2022-07-01T00:00:00'] 輸入回測起始時間字串，格式'YYYY-MM-DDTHH:mm:ss'，給予而非有效字串或格式不合時throw(見estimKeys)，預設'2022-07-01T00:00:00'
  * @param {String} [opt.timeEnd=null] 輸入回測結束時間字串，格式同opt.timeStart，未給予時做多為'2025-04-08T00:00:00'、做空為'2025-10-06T00:00:00'，給予而非有效字串或格式不合時throw，預設null

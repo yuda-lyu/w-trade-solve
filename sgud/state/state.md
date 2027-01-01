@@ -6,6 +6,7 @@
 
 ## 最近一次驗證
 
+- 2027-01-01(dp2096;相對路徑於呼叫當時定案、`estimPicks` 不採用 `opt.provideData` 之說明;規則帳本 WS-FW-02、WS-PF-06;基準 2.0.101):全套 `npm test` 486 案全綠、0 pending(新增 `unit-pathAtCall` 5 案);改前之 `src` 配新測試 4 案失敗,另 1 案為現況;新舊對拍(`abSolve.mjs`)10 個情境、86 檔 0 處不同,比對器自驗皆過;改動行之機械變異 4 項全數轉紅.
 - 2026-12-31(ts1938;寫出與判斷同源、`.json` 只剔除尾端、起訖時間格式先於建夾檢測、覆寫之日誌於寫入成功後才印、自訂函數給了而無效即拒、`keys` 以實際之 `tid` 判定、JSDoc 所舉超參數之鍵名;規則帳本 WS-FW-09、WS-FW-11、WS-RS-05、WS-OP-01 ~ 03、WS-KN-03、WS-RD-05;基準 2.0.100):全套 `npm test` 481 案全綠、0 pending.改前之 `src` 配現行測試 16 案失敗(`WS-RD-05` 兩案於改前為綠:排序本已存在,以移除 `.sort()` 轉紅為證);逐項改回 20 項皆轉紅;有效輸入之新舊對拍 132 組(524 次求解、694 個策略檔)與 `abSolve.mjs` 10 個情境皆 0 處不同,比對器自驗皆過;改動行之機械變異 145 項,140 項轉紅,5 項等價.未以本版跑下游套件之測試.
 - 2026-12-29(ts1897;以存檔前重跑之成績決定入庫、挑 key 前排序、`comps` 恰三段、`tid` 原樣切開與 key 不得含分隔字串、`buildBaseUnitNotional` 靜態匯入;規則帳本 WS-FW-10、WS-RD-05、WS-RG-02、WS-RS-05、WS-KN-03、WS-BU-06;基準 2.0.99):全套 `npm test` 460 案全綠、0 pending.改前之 `src` 配現行測試 17 案失敗;逐項改回 18 項皆轉紅;新舊對拍(`abSolve.mjs`)10 個情境中,只有評估核心與重跑成績不同之 `rename-rerun` 有差,為刻意修正;`mutRandom.mjs` 40 項除 S13(等價)外皆轉紅;改動行之機械變異 140 項,136 項轉紅,4 項等價.未以本版跑下游套件之測試.
 - 求解之範圍(方向、期間、組成、過濾函數)給了而無效即拒絕(規則帳本 WS-RG-01 ~ 03;基準 2.0.96):全套 `npm test` 445 案全綠、0 pending(新增 8 案;改前之 `src` 配新測試 6 案失敗,另 2 案為對照);使用本套件之 w-trade-strategy 以本版跑求解相關 3 個測試檔 60 案全綠.
@@ -46,6 +47,7 @@
 |---|---|---|---|
 | `fdData` 含 NUL 於各進入點拒收 | 已做 | WS-FW-01 | `unit-estimKeysWriteFail`〈WS-FW-01〉 |
 | 建夾失敗即 reject(固定訊息與 code);並行建立照常 | 已做 | WS-FW-02 | 〈WS-FW-02〉 |
+| `fdData`、`fdOhlc`、`fdParam` 之相對路徑於呼叫當時定案 | 已做(晚於 2.0.101) | WS-FW-02 | `unit-pathAtCall` |
 | 寫策略檔失敗即 reject、既有檔不變、不留暫存檔;改名重試 10 次 | 已做 | WS-FW-03 | 〈WS-FW-03〉 |
 | 暫存檔改名寫出,內容同原格式 | 已做 | WS-FW-04 | 〈WS-FW-04、WS-FW-05〉 |
 | `readStrategies` 略過暫存檔 | 已做 | WS-FW-05 | 同上 |
@@ -161,7 +163,7 @@
 - 「官方回測之重跑延後」(找到較佳者後再以官方回測重算)未做,另案評估.
 - `estimFinder`／`estimPicks` 讀自用之鍵後把同一 `opt` 轉傳下層,整條呼叫鏈上這些鍵仍被讀兩次(各函數內一次);未改.
 - 下游策略庫套件之 `oml` 保留鍵未含 `provideData`(使用者若自給即生效);由該套件之配合案處理.
-- `estimPicks` 之序列提供者未改用 `opt.provideData`.
+- `estimPicks`、`estimComps`、`estimFinder` 給 `opt.provideData` 時,可選之指標 key 仍由 `fdParam` 列出(介面未要求列舉之函數);不報錯,README 與 JSDoc 已載(WS-PF-06).
 - 共用 `opt.provideData` 而每次時間窗不同者,其快取由呼叫端以 `clear()` 清除(README 已載);求解耗時隨 key 數約平方成長(使用局部搜尋者;README 與 JSDoc 已載).
 
 ## 求解之範圍(方向、期間、組成、過濾函數)

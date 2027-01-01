@@ -305,7 +305,7 @@ let m = await wts.estimKeys(ott, name, symbol, '1day', fdOhlc, fdParam, timeStar
 
 | 選項 | 形狀 | 行為 |
 |---|---|---|
-| `provideData` | 預建之序列提供者物件(介面同 `w-data-tdprovide`:有 `buildGetTimeSeriesByTimeRange(timeStart, timeEnd)`,回傳或 resolve 序列查詢函數);預設 `null` | 給予時以之(`this` 為該提供者)取本次時間窗之序列查詢函數,不再由 `fdOhlc`、`fdParam` 建立提供者與讀檔;同一行程內多次求解共用同一提供者時,序列檔只讀一次(`w-data-tdprovide` 依時間窗快取),各次之時間窗仍由 `timeStart`、`timeEnd` 決定.**提供者之資料須與 `fdOhlc`、`fdParam` 一致且求解期間不變,由呼叫端負責**(本套件不檢查);`w-data-tdprovide` 之提供者會快取已讀之序列,序列檔更新後須另建提供者;`fdOhlc`、`fdParam` 仍須為非空字串.非物件(陣列、函數、`Map`、原始值等)、無此函數或讀取拋錯即 throw `invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function`(不含輸入值),先於建立 `fdData` 與載入數據;其回傳非函數時 throw 同訊息(於建立 `fdData` 之後、求解之前,不寫策略檔);建構函數拋錯原樣上拋.給予時本套件不檢 `timeStart`、`timeEnd` 之格式,由該提供者決定收拒 |
+| `provideData` | 預建之序列提供者物件(介面同 `w-data-tdprovide`:有 `buildGetTimeSeriesByTimeRange(timeStart, timeEnd)`,回傳或 resolve 序列查詢函數);預設 `null` | 給予時以之(`this` 為該提供者)取本次時間窗之序列查詢函數,不再由 `fdOhlc`、`fdParam` 建立提供者與讀檔;同一行程內多次求解共用同一提供者時,序列檔只讀一次(`w-data-tdprovide` 依時間窗快取),各次之時間窗仍由 `timeStart`、`timeEnd` 決定.**提供者之資料須與 `fdOhlc`、`fdParam` 一致且求解期間不變,由呼叫端負責**(本套件不檢查);`w-data-tdprovide` 之提供者會快取已讀之序列,序列檔更新後須另建提供者;`fdOhlc`、`fdParam` 仍須為非空字串.**只用於取序列,不用於列舉指標 key**:`estimPicks`、`estimComps`、`estimFinder` 仍由 `fdParam` 列出可選之 key,故給予時 `fdParam` 亦須為有效之資料夾.非物件(陣列、函數、`Map`、原始值等)、無此函數或讀取拋錯即 throw `invalid opt.provideData: must be an object whose buildGetTimeSeriesByTimeRange returns a function`(不含輸入值),先於建立 `fdData` 與載入數據;其回傳非函數時 throw 同訊息(於建立 `fdData` 之後、求解之前,不寫策略檔);建構函數拋錯原樣上拋.給予時本套件不檢 `timeStart`、`timeEnd` 之格式,由該提供者決定收拒 |
 
 ```js
 import dataProvide from 'w-data-tdprovide'
@@ -342,6 +342,10 @@ await wts.estimFinder(ott, name, symbol, interval, fdOhlc, fdParam, fdData, { ra
 | `intervalSec`／`timeBasis` | 不附加(等同 `'open'`) | 以開盤時刻標籤計持倉天數與回測天數,較長週期之偏差較大(例:日線之持倉天數多算 1 日、回測天數少算末根);需依實際時點計者給 `timeBasis: 'span'` 與 `intervalSec` |
 
 ## Breaking changes
+- Relative `fdData`, `fdOhlc` and `fdParam` are taken from the working directory at the call (after 2.0.101). `estimKeys`, `estimPicks`, `estimComps` and `estimFinder` are affected, and only when `process.chdir` is called before they finish.
+  - Before: strategy files found after the change were written to, and compared with, the folder of the same name under the new working directory; with an asynchronous filter function, `estimPicks` also read the series there.
+  - Now: the folders under the working directory at the call are used until the call finishes.
+  - What to do: nothing. Absolute paths, and calls without `process.chdir`, behave as before.
 - What is written to a strategy file and what is judged are now the same (after 2.0.100). `estimKeys`, `estimPicks`, `estimComps` and `estimFinder` are affected. Before a strategy is written, the `summary` returned by the evaluation function (or by the rerun, with `opt.useRunStrategyBeforeSave: true`) is converted to JSON and read back once. The three thresholds, the file name, `fitness`, `numTrade`, `levelNumTrade`, `tkid` and the comparison with the saved strategy of the same name all use that content.
   - Before, they used the object in memory. A `summary` whose values change when it is written (for example one with a `toJSON` method or a getter) could pass a threshold with a value that is not in the file, or replace a better strategy with a worse one.
   - Nothing changes for a `summary` that is a plain object of strings and finite numbers, such as the one from `runStrategy`: the files are the same byte for byte.

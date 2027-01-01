@@ -1,3 +1,4 @@
+import path from 'path'
 import each from 'lodash-es/each.js'
 import get from 'lodash-es/get.js'
 import isestr from 'wsemi/src/isestr.mjs'
@@ -38,7 +39,7 @@ let readFilter = (opt, key) => {
  * @param {String} mode 輸入交易方向字串，可選'long'或'short'
  * @param {Function} funPickKeys 輸入挑選keys函數，傳入{keysNorm,keysIndex,keysVolumn}物件，回傳待率定之指標key字串陣列
  * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject
- * @param {Object} [opt={}] 輸入設定物件，預設{}，其餘欄位皆傳遞至estimKeys
+ * @param {Object} [opt={}] 輸入設定物件，預設{}，其餘欄位皆傳遞至estimKeys；其中provideData只供estimKeys取序列，不用於列舉指標key，列舉仍讀fdParam，故給予時fdParam亦須有效
  * @param {Function} [opt.funFilterKeysNorm=null] 輸入過濾一般類key之async函數，傳入keysNorm陣列回傳過濾後陣列，預設null
  * @param {Function} [opt.funFilterKeysIndex=null] 輸入過濾指數類key之async函數，傳入keysIndex陣列回傳過濾後陣列，預設null
  * @param {Function} [opt.funFilterKeysVolumn=null] 輸入過濾成交量類key之async函數，傳入keysVolumn陣列回傳過濾後陣列，預設null
@@ -85,13 +86,18 @@ let estimPicks = async (ott, name, symbol, interval, fdOhlc, fdParam, timeStart,
         throw new Error(`funPickKeys is not a function`)
     }
     chkFdData(fdData)
+    fdData = path.resolve(fdData) //於呼叫當時定案: 過濾函數可為async, 呼叫estimKeys時工作目錄可能已切換
 
     let funFilterKeysNorm = readFilter(opt, 'funFilterKeysNorm')
     let funFilterKeysIndex = readFilter(opt, 'funFilterKeysIndex')
     let funFilterKeysVolumn = readFilter(opt, 'funFilterKeysVolumn')
 
-    //provideData
+    //provideData, 只用於列舉指標key, 不採用opt.provideData(其介面未必有列舉之函數)
     let provideData = dataProvide(fdOhlc, fdParam)
+
+    //fdOhlc, fdParam, 理由同fdData; 已由dataProvide檢測
+    fdOhlc = path.resolve(fdOhlc)
+    fdParam = path.resolve(fdParam)
 
     //keysParam, 依字碼單元排序: 列舉之順序因檔案系統而異, 排序使同一輸入與同一亂數序列之挑選結果相同
     let keysParam = [...provideData.getKeysParam()].sort()

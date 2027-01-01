@@ -31,7 +31,7 @@ import { chkRandom, randIntsNdpOf } from './_random.mjs'
  * @param {String} mode 輸入交易方向字串，可選'long'或'short'
  * @param {String} comps 輸入指標組成字串，為逗號分隔之恰3個0以上整數(至安全整數上限)，例如'2,1,0'
  * @param {String} fdData 輸入儲存策略資料夾字串(不可含NUL字元，不可為指向資料夾之連結)，不存在時自動建立，無法建立、讀不出既有策略檔或寫入策略檔失敗時reject
- * @param {Object} [opt={}] 輸入設定物件，預設{}，全部欄位皆傳遞至estimPicks
+ * @param {Object} [opt={}] 輸入設定物件，預設{}，全部欄位皆傳遞至estimPicks；給provideData時fdParam亦須有效(見estimPicks)
  * @param {Function} [opt.random=null] 輸入產生[0,1)之函數，給予時挑key與最佳化之隨機取值皆只經它，undefined與null為未給，給了而非函數即throw，須為opt之自有可列舉屬性(繼承或不可列舉之屬性，挑key會用到而最佳化函數收不到)，預設null
  * @returns {Promise} 回傳Promise，resolve為undefined
  * @example

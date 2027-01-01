@@ -15,6 +15,10 @@
 
 - **WS-FW-01 `fdData` 之檢測**:`estimKeys`、`estimPicks`、`estimComps`、`estimFinder` 於入口以 `chkFdData` 檢測:非字串或空字串 throw `invalid fdData: must be a non-empty string`(WS-FW-08);含 NUL 字元者 throw `invalid fdData: must not contain a NUL character`(不帶值);指向資料夾之連結依 WS-FW-07;皆先於讀取選項、呼叫回呼、載入數據與寫入.
 - **WS-FW-02 建立 `fdData`**:`ensureFdData` 於 `path.resolve(fdData)`(同寫檔位置)不是實體資料夾時以 wsemi `fsCreateFolder` 建立,結果以 `chkFsResult` 檢查,失敗即 reject `invalid fdData: must allow creating the folder`(固定訊息;系統錯誤碼在 `err.code`),於載入數據之前.建夾回報失敗但已是實體資料夾者(他行程同時建立)不算失敗;指向已不存在資料夾之連結、檔案屬建夾失敗.
+  - 相對路徑於呼叫當時定案(2027-01-01):`estimKeys` 於 `chkFdData` 之後、任何等待之前以 `path.resolve` 轉成絕對路徑,其後之讀舊檔、比較、寫檔皆用之;`estimPicks` 因過濾函數可為非同步,同法轉 `fdData`、`fdOhlc`、`fdParam` 後才交給 `estimKeys`.`estimFinder`、`estimComps` 於同一段同步程式內即呼叫下層,不另轉.檢測在前:`path.resolve('')` 即工作目錄.`fdOhlc`、`fdParam` 之讀取由 `w-data-tdprovide` 於建立提供者時自行轉絕對路徑.
+  - 含 `..` 者以 `path.resolve` 先行消去,與原寫檔處相同(各平台一致);連結之後之 `..` 不以連結目標解讀.
+  - 盤點:`git grep --untracked -nE "path\.resolve\(" -- src` 命中 8 處(2027-01-01):`_fsData.mjs` 2(檢測與建夾)、`estimKeys.mjs` 3(入口 1,寫檔 2)、`estimPicks.mjs` 3(入口).`readStrategies` 為同步函數,不適用.
+  - 測試:`unit-pathAtCall`.
 - **WS-FW-03 寫策略檔之失敗**:`writeStrategy` 之任何失敗(序列化、寫暫存檔、改名)一律 throw `invalid fdData: must allow writing strategy files`(code 同上),由適應函數向外傳,`estimKeys` reject、求解中止、其後不再寫檔;既有檔不變、不留暫存檔.改名遇占用類錯誤(`EPERM`、`EBUSY`、`EACCES`;Windows 下目標檔被他行程開著)重試至多 10 次(`RETRIES_RENAME`,間隔 50、100、…、500 毫秒);不退回就地覆寫.五種演算法與三個上層進入點皆原樣 reject.
 - **WS-FW-04 暫存檔改名**:策略檔以 wsemi `fsWriteTextAtomic` 寫出(同資料夾暫存檔再改名),不就地寫目標;內容為 `JSON.stringify(res, null, 2)`(與原 `fsWriteJson(…, { useFormat: true })` 逐位元組相同).
 - **WS-FW-05 讀取端略過暫存檔**:`readStrategies` 不列出名稱為 `<雜湊格式策略檔名>.<pid>-<時間戳>-<隨機碼>.tmp`(`ptnTmpStrategy`)之檔(寫入中或行程中止所殘留);其他名稱之檔照舊.樣式依 wsemi 之暫存檔命名,測試以實際寫入時之暫存檔名核對.
